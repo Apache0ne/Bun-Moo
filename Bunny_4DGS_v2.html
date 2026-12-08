@@ -1,0 +1,2079 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Bunny 4DGS v2 — 2D Multi-View → 4D Gaussian Fur Atelier</title>
+<style>
+:root{
+  --glass:rgba(15,17,23,.76);--glass-hi:rgba(13,15,21,.91);--hover:rgba(255,255,255,.10);
+  --bd:rgba(255,255,255,.12);--bd-hi:rgba(255,255,255,.26);
+  --txt:#f4f2ee;--mut:rgba(235,231,224,.64);--acc:#f0d7b4;--acc-bg:rgba(240,215,180,.20);
+  --sh:0 14px 38px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.07);
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;background:#191c22;color:var(--txt);
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+#stage{position:fixed;inset:0}
+canvas#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas#c.painting{cursor:none}
+canvas#c.grabbing{cursor:grabbing}
+
+#brushCursor{position:fixed;left:50%;top:44%;pointer-events:none;z-index:45;transform:translate(-50%,-50%);opacity:0;transition:opacity .12s}
+#brushCursor.visible{opacity:1}
+#brushCursor .ro{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.92);box-shadow:0 0 0 1px rgba(0,0,0,.45),0 0 12px rgba(0,0,0,.22)}
+#brushCursor .ri{position:absolute;inset:3px;border-radius:50%;border:1.5px solid transparent}
+#brushCursor .rd{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.7);transform:translate(-50%,-50%)}
+
+.glass{background:var(--glass);backdrop-filter:blur(20px) saturate(1.35);-webkit-backdrop-filter:blur(20px) saturate(1.35);border:1px solid var(--bd);box-shadow:var(--sh)}
+
+/* Top bar */
+#topbar{position:fixed;top:calc(10px + var(--sat));left:12px;right:12px;z-index:25;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{pointer-events:auto;display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;min-height:38px}
+.mark{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6e8,#d9b589 65%,#7a5333);box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.65);flex-shrink:0}
+.brand{display:flex;align-items:baseline;gap:7px}
+.brand strong{font-size:13.5px;font-weight:650;color:#fff;white-space:nowrap}
+.brand span{font-size:11px;color:var(--mut);white-space:nowrap}
+#statusBadge{font-size:11px;font-variant-numeric:tabular-nums;color:var(--mut);padding-left:8px;border-left:1px solid var(--bd);white-space:nowrap}
+
+.ibtn{appearance:none;border:1px solid transparent;background:transparent;color:var(--txt);height:30px;min-width:30px;padding:0 8px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:.13s}
+.ibtn:hover:not(:disabled){background:var(--hover);border-color:var(--bd)}
+.ibtn:active:not(:disabled){transform:scale(.94)}
+.ibtn:disabled{opacity:.32;cursor:default}
+.ibtn.active{background:var(--acc-bg);border-color:rgba(240,215,180,.5);color:var(--acc)}
+.ibtn svg{width:15px;height:15px;flex-shrink:0}
+
+/* Action Strip */
+#actionBar{position:fixed;left:50%;bottom:calc(64px + var(--sab));transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:3px;padding:4px 5px;border-radius:999px;max-width:calc(100vw - 20px);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;transition:.2s}
+#actionBar::-webkit-scrollbar{display:none}
+#actionBar.hidden{opacity:0;pointer-events:none;transform:translate(-50%,10px)}
+.actbtn{appearance:none;border:1px solid transparent;background:transparent;color:rgba(243,241,237,.80);height:30px;padding:0 10px;border-radius:999px;font:inherit;font-size:11.5px;font-weight:550;cursor:pointer;white-space:nowrap;transition:.13s}
+.actbtn:hover{background:var(--hover);color:#fff}
+.actbtn.active{background:var(--acc-bg);border-color:rgba(240,215,180,.52);color:#fff8ee}
+
+/* Virtual Thumbstick */
+#joyWrap{position:fixed;left:18px;bottom:calc(112px + var(--sab));z-index:24;width:94px;height:94px;border-radius:50%;display:grid;place-items:center;touch-action:none;transition:.2s}
+#joyWrap.hidden{opacity:0;pointer-events:none;transform:scale(.85)}
+#joyKnob{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,248,238,.92),rgba(218,186,144,.75));border:1.5px solid rgba(255,255,255,.72);box-shadow:0 4px 14px rgba(0,0,0,.42);pointer-events:none}
+.joy-lbl{position:absolute;bottom:-17px;font-size:9.5px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;pointer-events:none}
+
+/* Mobile Quick Pigment Strip */
+#quickBar{display:none;position:fixed;left:12px;right:12px;bottom:calc(68px + var(--sab));z-index:23;align-items:center;gap:7px;padding:6px 10px;border-radius:999px;transition:.2s}
+#quickBar.hidden{opacity:0;pointer-events:none;transform:translateY(8px)}
+.qscroll{display:flex;align-items:center;gap:7px;overflow-x:auto;scrollbar-width:none;flex:1;padding:2px}
+.qscroll::-webkit-scrollbar{display:none}
+.qsw{width:24px;height:24px;border-radius:50%;flex-shrink:0;border:1.5px solid rgba(255,255,255,.22);padding:0;cursor:pointer}
+.qsw.active{border-color:#fff;box-shadow:0 0 0 2px rgba(15,17,23,.9),0 0 0 3.5px var(--acc)}
+.qwell{position:relative;width:24px;height:24px;border-radius:50%;flex-shrink:0;overflow:hidden;border:1.5px dashed rgba(255,255,255,.55);background:conic-gradient(#f28b82,#fbbc04,#81c995,#8ab4f8,#c58af9,#f28b82)}
+.qwell input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
+
+/* Panel / Mobile Sheet */
+#panel{position:fixed;top:calc(58px + var(--sat));right:14px;bottom:14px;width:296px;z-index:30;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;
+  transition:transform .25s cubic-bezier(.2,.85,.25,1),opacity .2s}
+#panel.collapsed{transform:translateX(calc(100% + 26px));opacity:0;pointer-events:none}
+
+.sheet-head{display:none;flex-direction:column;padding:8px 12px 6px;border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0;gap:7px}
+.grab{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.28);margin:0 auto;cursor:pointer}
+.mtabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.mtab{appearance:none;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--mut);border-radius:10px;padding:7px 4px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.mtab.active{background:var(--acc-bg);border-color:rgba(240,215,180,.46);color:#fff8ee}
+
+.pscr{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:13px 14px 16px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.pscr::-webkit-scrollbar{width:5px}
+.pscr::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+
+.sec{display:flex;flex-direction:column;gap:9px}
+.sec+.sec{padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.sh{display:flex;align-items:center;justify-content:space-between}
+.st{font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.09em;color:var(--mut)}
+.ss{font-size:11px;color:var(--acc);font-variant-numeric:tabular-nums}
+.glbl{font-size:10.5px;color:rgba(235,231,224,.48);margin-bottom:-4px}
+
+.mvpacks{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.pkbtn{appearance:none;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.05);color:var(--txt);border-radius:9px;padding:6px 4px;font:inherit;font-size:11px;font-weight:550;cursor:pointer;transition:.13s;text-align:center}
+.pkbtn:hover{background:rgba(255,255,255,.11)}
+.pkbtn.active{background:var(--acc-bg);border-color:rgba(240,215,180,.5);color:#fff8ee}
+
+.mvgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.mvcard{position:relative;aspect-ratio:1;border-radius:11px;overflow:hidden;border:1.5px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.14s}
+.mvcard:hover{border-color:var(--acc)}
+.mvcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.93}
+.mvcard .mvtag{position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:10px;font-weight:650;padding:2px 4px;border-radius:6px;background:rgba(12,14,18,.78);color:#fff;backdrop-filter:blur(6px)}
+.mvcard .mvph{font-size:10.5px;color:var(--mut);text-align:center;padding:4px}
+.mvcard input{display:none}
+.mvstatus{font-size:10.5px;color:var(--mut);line-height:1.35}
+
+.sgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.sw{aspect-ratio:1;border-radius:50%;border:1.5px solid rgba(255,255,255,.18);cursor:pointer;padding:0;transition:.13s;box-shadow:inset 0 2px 4px rgba(255,255,255,.25),0 2px 6px rgba(0,0,0,.28)}
+.sw:hover{transform:scale(1.13);border-color:rgba(255,255,255,.75)}
+.sw.active{transform:scale(1.14);border-color:#fff;box-shadow:0 0 0 2.5px rgba(15,17,23,.9),0 0 0 4px var(--acc)}
+
+.crow{display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09)}
+.cwell{position:relative;width:28px;height:28px;border-radius:8px;overflow:hidden;border:1.5px solid rgba(255,255,255,.32);flex-shrink:0;cursor:pointer}
+.cwell input{position:absolute;inset:-6px;width:44px;height:44px;border:0;padding:0;cursor:pointer;background:none}
+.cmeta{display:flex;flex-direction:column;flex:1;min-width:0}
+.cname{font-size:12px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chex{font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mut);text-transform:uppercase}
+.tag{font-size:10px;padding:3px 7px;border-radius:99px;background:var(--acc-bg);color:var(--acc);font-weight:600}
+
+.srow{display:flex;flex-direction:column;gap:5px}
+.stop{display:flex;justify-content:space-between;font-size:12px}
+.stop span{color:var(--mut);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:99px;background:rgba(255,255,255,.16);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #22262c;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #22262c}
+
+.trow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.04);cursor:pointer;font-size:12px}
+.swi{position:relative;width:36px;height:20px;flex-shrink:0}
+.swi input{opacity:0;width:0;height:0;position:absolute}
+.swt{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.18);transition:.15s}
+.swt::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:.15s}
+.swi input:checked+.swt{background:#d6b282}
+.swi input:checked+.swt::after{transform:translateX(16px)}
+
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pbtn{appearance:none;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.05);color:var(--txt);border-radius:10px;padding:7px 8px;
+  display:flex;align-items:center;gap:7px;font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;text-align:left;transition:.13s}
+.pbtn:hover{background:rgba(255,255,255,.11);border-color:var(--bd-hi)}
+.pbtn.active{background:var(--acc-bg);border-color:rgba(240,215,180,.52);color:#fff}
+.pdot{width:15px;height:15px;border-radius:50%;flex-shrink:0;border:1px solid rgba(255,255,255,.28)}
+
+.mrow{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.mbtn{appearance:none;border:1.5px solid rgba(255,255,255,.14);border-radius:10px;height:30px;cursor:pointer;transition:.13s}
+.mbtn.active{border-color:#fff;box-shadow:0 0 0 2px rgba(15,17,23,.9),0 0 0 3.5px var(--acc)}
+
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.selw{display:flex;flex-direction:column;gap:4px}
+.selw label{font-size:10.5px;color:var(--mut)}
+select{appearance:none;background:rgba(255,255,255,.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23d8d4cd' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color:var(--txt);border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:7px 26px 7px 9px;font:inherit;font-size:11.5px;cursor:pointer;outline:none}
+select option{background:#1c2026;color:#f3f1ed}
+.abtn{appearance:none;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--txt);border-radius:9px;padding:7px 8px;font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;transition:.13s}
+.abtn:hover{background:rgba(255,255,255,.12);border-color:var(--bd-hi)}
+.abtn.danger:hover{background:rgba(235,95,95,.20);border-color:rgba(235,115,115,.48);color:#ffd4d4}
+
+/* Bottom Tool Dock */
+#dock{position:fixed;left:50%;bottom:calc(12px + var(--sab));transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:3px;padding:5px;border-radius:999px;transition:.2s}
+.tbtn{appearance:none;border:1px solid transparent;background:transparent;color:rgba(243,241,237,.80);height:38px;padding:0 11px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:12px;font-weight:550;cursor:pointer;white-space:nowrap;transition:.13s}
+.tbtn svg{width:15px;height:15px;flex-shrink:0}
+.tbtn:hover{background:var(--hover);color:#fff}
+.tbtn.active{background:linear-gradient(180deg,rgba(244,223,193,.28),rgba(220,185,140,.15));border-color:rgba(240,215,180,.52);color:#fff8ee}
+.tsw{width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(255,255,255,.78);flex-shrink:0}
+.dsep{width:1px;height:20px;background:rgba(255,255,255,.12);margin:0 3px}
+.mob-only{display:none}
+
+#hint{position:fixed;left:16px;bottom:18px;z-index:15;padding:6px 11px;border-radius:999px;font-size:11px;color:var(--mut);pointer-events:none;transition:opacity .5s}
+#hint.fade{opacity:0}
+#hint kbd{font-family:inherit;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:var(--txt)}
+#toast{position:fixed;top:calc(58px + var(--sat));left:50%;transform:translate(-50%,-8px);z-index:42;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:500;color:#fff;opacity:0;pointer-events:none;transition:.18s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+body.zen #topbar .brand-pill,body.zen .hz,body.zen #panel,body.zen #dock,body.zen #actionBar,body.zen #joyWrap,body.zen #quickBar,body.zen #hint{opacity:0!important;pointer-events:none!important}
+#err{position:fixed;inset:8%;z-index:100;display:none;overflow:auto;white-space:pre-wrap;padding:18px;border-radius:16px;background:rgba(20,22,26,.96);border:1px solid rgba(255,110,110,.35);color:#ffd5d5;font:12.5px/1.5 ui-monospace,monospace}
+
+@media (max-width:860px), (orientation:portrait) and (max-width:1024px){
+  .desk-only{display:none!important}
+  .mob-only{display:inline-flex!important}
+  .brand span,#hint{display:none}
+  .pill{padding:5px 8px;gap:5px;min-height:36px}
+  #statusBadge{padding-left:6px;font-size:10.5px}
+  .ibtn span{display:none}
+  #quickBar{display:flex}
+  #joyWrap{left:14px;bottom:calc(114px + var(--sab));width:84px;height:84px}
+  #joyKnob{width:34px;height:34px}
+  #dock{left:8px;right:8px;transform:none;justify-content:space-between;padding:4px;bottom:calc(10px + var(--sab))}
+  .tbtn{flex:1;height:42px;padding:0 2px;flex-direction:column;gap:2px;font-size:9.5px;border-radius:14px}
+  .tbtn svg{width:16px;height:16px}
+  .tbtn .lbl{display:block;font-size:9px}
+  #actionBar{bottom:calc(64px + var(--sab))}
+  #panel{top:auto;left:0;right:0;bottom:0;width:100%;max-height:min(55dvh,460px);border-radius:22px 22px 0 0;border-bottom:0;padding-bottom:var(--sab);background:var(--glass-hi)}
+  #panel.collapsed{transform:translateY(105%);opacity:0;pointer-events:none}
+  .sheet-head{display:flex}
+  .pscr{padding:11px 14px 16px}
+  .sec{display:none}
+  .sec.m-active{display:flex;padding-top:0;border-top:0}
+  .sw{min-height:28px}
+}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="brushCursor" aria-hidden="true"><div class="ro"></div><div class="ri"></div><div class="rd"></div></div>
+
+<header id="topbar">
+  <div class="pill glass brand-pill">
+    <div class="mark"></div>
+    <div class="brand"><strong>Bunny 4DGS</strong><span>2D MV → 4D</span></div>
+    <span id="statusBadge">Starting…</span>
+  </div>
+  <div class="pill glass">
+    <button class="ibtn hz mob-only" id="btnUndoM" disabled title="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+    <button class="ibtn hz mob-only" id="btnRedoM" disabled title="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
+    <button class="ibtn hz" id="btnSpin" title="360° Turntable Spin (T)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+      <span>360°</span>
+    </button>
+    <button class="ibtn hz" id="btnResetView" title="Center Camera &amp; Bunny (R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+      <span>Center</span>
+    </button>
+    <button class="ibtn hz" id="btnSnap" title="Save studio PNG">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <span>PNG</span>
+    </button>
+    <button class="ibtn hz desk-only active" id="btnPanel" title="Toggle Studio Panel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      <span>Studio</span>
+    </button>
+    <button class="ibtn" id="btnZen" title="Hide / Show UI (H)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- 8 Expressive 4D Actions -->
+<div id="actionBar" class="glass" aria-label="Bunny Actions">
+  <button class="actbtn active" data-act="idle">Idle</button>
+  <button class="actbtn" data-act="walk">Walk</button>
+  <button class="actbtn" data-act="hop">Hop</button>
+  <button class="actbtn" data-act="binky">Binky!</button>
+  <button class="actbtn" data-act="sit">Sit Up</button>
+  <button class="actbtn" data-act="wash">Wash</button>
+  <button class="actbtn" data-act="sniff">Sniff</button>
+  <button class="actbtn" data-act="sleep">Sleep</button>
+</div>
+
+<!-- Virtual 4D Thumbstick -->
+<div id="joyWrap" class="glass" aria-label="Move Bunny Joystick">
+  <div id="joyKnob"></div>
+  <span class="joy-lbl">Move</span>
+</div>
+
+<!-- Mobile Quick Swatch Strip -->
+<div id="quickBar" class="glass hidden" aria-label="Quick Pigments">
+  <div class="qscroll" id="qScroll"></div>
+  <label class="qwell" title="Custom Color"><input type="color" id="qColorInput" value="#d97b8d"></label>
+</div>
+
+<!-- Studio Panel (Desktop Sidebar / Mobile Tabbed Bottom Sheet) -->
+<aside id="panel" class="glass" aria-label="Studio Controls">
+  <div class="sheet-head" id="sheetHead">
+    <div class="grab" id="sheetGrab"></div>
+    <div class="mtabs">
+      <button class="mtab active" data-tab="mv">MV 2D</button>
+      <button class="mtab" data-tab="pigment">Color</button>
+      <button class="mtab" data-tab="brush">Brush</button>
+      <button class="mtab" data-tab="studio">4D / HQ</button>
+    </div>
+  </div>
+
+  <div class="pscr">
+    <!-- Multi-View 2D -> 4D Lifting -->
+    <section class="sec m-active" data-sec="mv">
+      <div class="sh"><span class="st">2D Multi-View → 4D</span><span class="ss" id="mvCount">Loading…</span></div>
+      <div class="mvpacks" id="mvPacks">
+        <button class="pkbtn active" data-pack="0">Cottontail</button>
+        <button class="pkbtn" data-pack="1">Dutch Pet</button>
+        <button class="pkbtn" data-pack="2">Fluffy Lop</button>
+      </div>
+      <div class="mvgrid">
+        <label class="mvcard" title="Upload 2D Front bunny photo"><img id="imgFront" alt=""><span class="mvph" id="phFront">+ Front</span><span class="mvtag">Front</span><input type="file" accept="image/*" id="upFront"></label>
+        <label class="mvcard" title="Upload 2D Side bunny photo"><img id="imgSide" alt=""><span class="mvph" id="phSide">+ Side</span><span class="mvtag">Side</span><input type="file" accept="image/*" id="upSide"></label>
+        <label class="mvcard" title="Upload 2D Back bunny photo"><img id="imgBack" alt=""><span class="mvph" id="phBack">+ Back</span><span class="mvtag">Back</span><input type="file" accept="image/*" id="upBack"></label>
+      </div>
+      <div class="mvstatus" id="mvStatus">Fetching real Wikimedia 2D Front/Side/Back photos… Tap any tile to lift your own 2D photos.</div>
+      <div class="srow"><div class="stop"><label for="sMvBlend">2D Photo Strength</label><span id="vMvBlend">90%</span></div><input type="range" id="sMvBlend" min="0" max="1" step="0.02" value="0.90"></div>
+      <div class="srow"><div class="stop"><label for="sMvCrop">Subject Framing</label><span id="vMvCrop">76%</span></div><input type="range" id="sMvCrop" min="0.45" max="1.05" step="0.02" value="0.76"></div>
+      <div class="g2">
+        <label class="trow"><span>Auto-Crop BG</span><span class="swi"><input type="checkbox" id="tBgMask" checked><span class="swt"></span></span></label>
+        <button class="abtn" id="btnFlipSide">Flip Side</button>
+      </div>
+      <div class="glbl">Quick Coat Presets</div>
+      <div class="pgrid" id="presetGrid"></div>
+    </section>
+
+    <!-- 3D Fur Pigment -->
+    <section class="sec" data-sec="pigment">
+      <div class="sh"><span class="st">3D Fur Pigment</span><span class="tag" id="layerTag">360° Play</span></div>
+      <div class="crow">
+        <label class="cwell" title="Custom color"><input type="color" id="colorInput" value="#d97b8d"></label>
+        <div class="cmeta"><span class="cname" id="colorName">Sakura Blush</span><span class="chex" id="colorHex">#D97B8D</span></div>
+      </div>
+      <div class="glbl">Natural Coats</div>
+      <div class="sgrid" id="natSw"></div>
+      <div class="glbl">Pastels &amp; Accents</div>
+      <div class="sgrid" id="pasSw"></div>
+    </section>
+
+    <!-- 3D Brush & Groom -->
+    <section class="sec" data-sec="brush">
+      <div class="sh"><span class="st">3D Brush &amp; Groom</span><span class="ss" id="toolLbl">360° Play</span></div>
+      <div class="srow"><div class="stop"><label for="sSize">Brush Size</label><span id="vSize">95</span></div><input type="range" id="sSize" min="0.03" max="0.24" step="0.005" value="0.095"></div>
+      <div class="srow"><div class="stop"><label for="sFlow">Pigment Flow</label><span id="vFlow">64%</span></div><input type="range" id="sFlow" min="0.12" max="1.00" step="0.02" value="0.64"></div>
+      <div class="srow"><div class="stop"><label for="sFeather">Edge Softness</label><span id="vFeather">74%</span></div><input type="range" id="sFeather" min="0.10" max="1.00" step="0.02" value="0.74"></div>
+      <label class="trow"><span>Comb fur while coloring</span><span class="swi"><input type="checkbox" id="tComb" checked><span class="swt"></span></span></label>
+      <div class="g2">
+        <button class="abtn" id="btnResetGroom">Reset 3D Groom</button>
+        <button class="abtn danger" id="btnResetColor">Clear Dye</button>
+      </div>
+    </section>
+
+    <!-- Breed Morph, Studio & 4D HQ -->
+    <section class="sec" data-sec="studio">
+      <div class="sh"><span class="st">Breed Morph &amp; Studio</span><span class="ss" id="moodName">Atelier</span></div>
+      <div class="srow"><div class="stop"><label for="sLop">Ear Style (Upright ↔ Lop)</label><span id="vLop">0%</span></div><input type="range" id="sLop" min="0" max="1" step="0.02" value="0"></div>
+      <div class="srow"><div class="stop"><label for="sFluff">Fur Fluff Length</label><span id="vFluff">100%</span></div><input type="range" id="sFluff" min="0.65" max="1.55" step="0.02" value="1.0"></div>
+      <div class="mrow" id="moodRow"></div>
+      <div class="srow"><div class="stop"><label for="sLight">Key Light Angle</label><span id="vLight">0°</span></div><input type="range" id="sLight" min="-3.14" max="3.14" step="0.04" value="0"></div>
+      <label class="trow"><span>Show Move Thumbstick</span><span class="swi"><input type="checkbox" id="tJoy" checked><span class="swt"></span></span></label>
+      <label class="trow"><span>Studio breeze</span><span class="swi"><input type="checkbox" id="tWind" checked><span class="swt"></span></span></label>
+      <div class="g2">
+        <div class="selw"><label for="selSplats">4DGS Splats</label><select id="selSplats">
+          <option value="22000">Fast (22k)</option>
+          <option value="38000" selected>Studio (38k)</option>
+          <option value="56000">Plush HQ (56k)</option>
+        </select></div>
+        <div class="selw"><label for="selDpr">Sharpness</label><select id="selDpr">
+          <option value="1">1.0× Fast</option>
+          <option value="1.5" selected>1.5× HQ</option>
+          <option value="2">2.0× Retina</option>
+        </select></div>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<!-- Bottom Tool Dock -->
+<nav id="dock" class="glass" aria-label="Modes">
+  <button class="tbtn active" data-tool="play" title="360° Orbit + Tap Floor for Carrot Treat (1)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
+    <span class="lbl">360° Play</span>
+  </button>
+  <button class="tbtn" data-tool="groom" title="3D Groom Fur (2)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9.6 4.6A2 2 0 1 1 11 8H2m8.6 11.4A2 2 0 1 0 14 16H2m13.7-8.3A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+    <span class="lbl">Groom</span>
+  </button>
+  <button class="tbtn" data-tool="dye" title="3D Coat Dye (3)">
+    <span class="tsw" id="dockSw"></span><span class="lbl">Dye</span>
+  </button>
+  <button class="tbtn" data-tool="frost" title="3D Tip Frost (4)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+    <span class="lbl">Tips</span>
+  </button>
+  <button class="tbtn" data-tool="blend" title="3D Oklab Blend / Smudge (5)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.7l5.66 5.66a8 8 0 1 1-11.32 0z"/></svg>
+    <span class="lbl">Blend</span>
+  </button>
+  <button class="tbtn" data-tool="erase" title="Restore Base / MV Coat (6)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7l-4-4a2 2 0 0 1 0-2.8l9.9-9.9a2 2 0 0 1 2.8 0l5.5 5.5a2 2 0 0 1 0 2.8L13 19.7"/></svg>
+    <span class="lbl">Reset</span>
+  </button>
+  <button class="tbtn mob-only" id="btnSheetMob" title="MV 2D &amp; Studio Controls">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    <span class="lbl">Studio</span>
+  </button>
+  <div class="dsep desk-only"></div>
+  <button class="ibtn desk-only" id="btnUndo" disabled title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+  <button class="ibtn desk-only" id="btnRedo" disabled title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
+</nav>
+
+<div id="hint" class="glass">Drag 360° · Tap floor to toss carrot treat · <kbd>WASD</kbd> walk · <kbd>Shift</kbd> hop · <kbd>T</kbd> spin · <kbd>1</kbd>–<kbd>6</kbd> tools</div>
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
+<pre id="err"></pre>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================================
+   1. THREE VERIFIED ONLINE 2D MULTI-VIEW BUNNY PACKS (Wikimedia Commons CC)
+   ============================================================================ */
+const ONLINE_PACKS = [
+  {
+    name: 'Wild Cottontail', lop: 0.0, fluff: 1.00,
+    front: 'https://upload.wikimedia.org/wikipedia/commons/e/e4/Eastern_Cottontail_20090602-2_jhansonxi.jpg',
+    side:  'https://upload.wikimedia.org/wikipedia/commons/d/df/Eastern_Cottontail_20090602-1_jhansonxi.jpg',
+    back:  'https://upload.wikimedia.org/wikipedia/commons/e/ea/Sylvilagus_audubonii_showing_tail.jpg'
+  },
+  {
+    name: 'Dutch Pet Mix', lop: 0.05, fluff: 0.94,
+    front: 'https://upload.wikimedia.org/wikipedia/commons/8/89/Domestic-rabbit-Leo-front-0a.jpg',
+    side:  'https://upload.wikimedia.org/wikipedia/commons/9/9f/Dutch_rabbit_5.jpg',
+    back:  'https://upload.wikimedia.org/wikipedia/commons/9/9f/Satin_Angora_Rabbit_plucked_from_the_back.JPG'
+  },
+  {
+    name: 'Fluffy Holland Lop', lop: 0.92, fluff: 1.24,
+    front: 'https://upload.wikimedia.org/wikipedia/commons/6/61/Holland_lop_bunny.JPG',
+    side:  'https://upload.wikimedia.org/wikipedia/commons/1/17/Holland_lop.JPG',
+    back:  'https://upload.wikimedia.org/wikipedia/commons/3/35/Joey_Giant_Angora_Buck.jpg'
+  }
+];
+
+/* ============================================================================
+   2. SYMMETRIC 16-BONE ARTICULATED 4D BUNNY ANATOMY (+Z Forward, +Y Up)
+   ============================================================================ */
+const BONES = [
+  {id:0,  par:-1, piv:[ 0.00, 0.42,-0.16], c:[ 0.00, 0.50,-0.06], r:[0.37,0.40,0.52], rot:[ 0.14, 0,    0   ], fur:0.092, den:1.15, tone:0.00},
+  {id:1,  par:0,  piv:[ 0.00, 0.46,-0.22], c:[ 0.00, 0.46,-0.34], r:[0.38,0.39,0.40], rot:[ 0.08, 0,    0   ], fur:0.095, den:1.10, tone:0.02},
+  {id:2,  par:0,  piv:[ 0.00, 0.56, 0.22], c:[ 0.00, 0.62, 0.34], r:[0.30,0.38,0.31], rot:[ 0.22, 0,    0   ], fur:0.105, den:1.15, tone:0.09},
+  {id:3,  par:2,  piv:[ 0.00, 0.84, 0.44], c:[ 0.00, 0.96, 0.56], r:[0.28,0.30,0.31], rot:[ 0.16, 0,    0   ], fur:0.068, den:1.25, tone:0.08},
+  {id:4,  par:3,  piv:[ 0.00, 0.88, 0.72], c:[ 0.00, 0.86, 0.77], r:[0.19,0.16,0.20], rot:[ 0.08, 0,    0   ], fur:0.052, den:1.20, tone:0.18},
+  {id:5,  par:3,  piv:[ 0.12, 1.18, 0.49], c:[ 0.16, 1.54, 0.41], r:[0.095,0.42,0.115],rot:[-0.22, 0.14,-0.16], fur:0.048, den:1.25, tone:0.03},
+  {id:6,  par:3,  piv:[-0.12, 1.18, 0.49], c:[-0.16, 1.54, 0.41], r:[0.095,0.42,0.115],rot:[-0.22,-0.14, 0.16], fur:0.048, den:1.25, tone:0.03},
+  {id:7,  par:1,  piv:[ 0.26, 0.40,-0.22], c:[ 0.29, 0.34,-0.23], r:[0.19,0.28,0.30], rot:[ 0.25, 0,    0   ], fur:0.078, den:1.05, tone:0.03},
+  {id:8,  par:7,  piv:[ 0.28, 0.13,-0.24], c:[ 0.28, 0.10,-0.08], r:[0.125,0.095,0.31],rot:[-0.04, 0,    0   ], fur:0.052, den:1.00, tone:0.10},
+  {id:9,  par:1,  piv:[-0.26, 0.40,-0.22], c:[-0.29, 0.34,-0.23], r:[0.19,0.28,0.30], rot:[ 0.25, 0,    0   ], fur:0.078, den:1.05, tone:0.03},
+  {id:10, par:9,  piv:[-0.28, 0.13,-0.24], c:[-0.28, 0.10,-0.08], r:[0.125,0.095,0.31],rot:[-0.04, 0,    0   ], fur:0.052, den:1.00, tone:0.10},
+  {id:11, par:2,  piv:[ 0.19, 0.45, 0.38], c:[ 0.19, 0.28, 0.44], r:[0.11,0.24,0.12], rot:[ 0.18, 0,    0   ], fur:0.064, den:1.05, tone:0.08},
+  {id:12, par:11, piv:[ 0.19, 0.10, 0.47], c:[ 0.19, 0.09, 0.56], r:[0.11,0.082,0.18],rot:[-0.04, 0,    0   ], fur:0.048, den:1.00, tone:0.14},
+  {id:13, par:2,  piv:[-0.19, 0.45, 0.38], c:[-0.19, 0.28, 0.44], r:[0.11,0.24,0.12], rot:[ 0.18, 0,    0   ], fur:0.064, den:1.05, tone:0.08},
+  {id:14, par:13, piv:[-0.19, 0.10, 0.47], c:[-0.19, 0.09, 0.56], r:[0.11,0.082,0.18],rot:[-0.04, 0,    0   ], fur:0.048, den:1.00, tone:0.14},
+  {id:15, par:1,  piv:[ 0.00, 0.46,-0.68], c:[ 0.00, 0.50,-0.78], r:[0.195,0.205,0.195],rot:[0.35, 0,    0   ], fur:0.125, den:1.35, tone:0.26}
+];
+const NBONES = 16;
+
+/* ---------- Math, Matrices & Oklab ---------- */
+function eulerMat3(rx, ry, rz){
+  const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+  return new Float32Array([
+    cy*cz+sy*sx*sz, cx*sz, -sy*cz+cy*sx*sz,
+   -cy*sz+sy*sx*cz, cx*cz,  sy*sz+cy*sx*cz,
+    sy*cx,         -sx,     cy*cx
+  ]);
+}
+function mulM3(a,b){
+  const o=new Float32Array(9);
+  for(let c=0;c<3;c++) for(let r=0;r<3;r++) o[c*3+r]=a[r]*b[c*3]+a[3+r]*b[c*3+1]+a[6+r]*b[c*3+2];
+  return o;
+}
+function mulM3V(m,v){ return [m[0]*v[0]+m[3]*v[1]+m[6]*v[2], m[1]*v[0]+m[4]*v[1]+m[7]*v[2], m[2]*v[0]+m[5]*v[1]+m[8]*v[2]]; }
+function mulM3TV(m,v){ return [m[0]*v[0]+m[1]*v[1]+m[2]*v[2], m[3]*v[0]+m[4]*v[1]+m[5]*v[2], m[6]*v[0]+m[7]*v[1]+m[8]*v[2]]; }
+function norm3(v){ const l=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; }
+function perspM4(fov,asp,n,f){ const t=1/Math.tan(fov*.5),nf=1/(n-f); return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]); }
+function lookAtM4(eye,tgt){
+  const zx=eye[0]-tgt[0],zy=eye[1]-tgt[1],zz=eye[2]-tgt[2],zl=Math.hypot(zx,zy,zz)||1;
+  const fz=[zx/zl,zy/zl,zz/zl], rl=Math.hypot(fz[2],-fz[0])||1, fx=[fz[2]/rl,0,-fz[0]/rl];
+  const fy=[fz[1]*fx[2]-fz[2]*fx[1], fz[2]*fx[0]-fz[0]*fx[2], fz[0]*fx[1]-fz[1]*fx[0]];
+  return new Float32Array([
+    fx[0],fy[0],fz[0],0, fx[1],fy[1],fz[1],0, fx[2],fy[2],fz[2],0,
+    -(fx[0]*eye[0]+fx[1]*eye[1]+fx[2]*eye[2]),-(fy[0]*eye[0]+fy[1]*eye[1]+fy[2]*eye[2]),-(fz[0]*eye[0]+fz[1]*eye[1]+fz[2]*eye[2]),1
+  ]);
+}
+function mulM4(a,b){
+  const o=new Float32Array(16);
+  for(let c=0;c<4;c++) for(let r=0;r<4;r++) o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
+  return o;
+}
+function smoothstep(e0,e1,x){ const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0))); return t*t*(3-2*t); }
+const cbrt = x => x > 1e-7 ? Math.cbrt(x) : 0;
+function lin2ok(r,g,b){
+  const l_=cbrt(.41222*r+.53633*g+.05145*b),m_=cbrt(.21190*r+.68070*g+.10740*b),s_=cbrt(.08830*r+.28172*g+.62998*b);
+  return [.21045*l_+.79362*m_-.00407*s_, 1.97800*l_-2.42859*m_+.45059*s_, .02590*l_+.78277*m_-.80868*s_];
+}
+function ok2lin(L,a,b){
+  const l_=L+.39634*a+.21580*b,m_=L-.10556*a-.06385*b,s_=L-.08948*a-1.29149*b;
+  const l=l_*l_*l_,m=m_*m_*m_,s=s_*s_*s_;
+  return [Math.max(0,4.07674*l-3.30771*m+.23097*s),Math.max(0,-1.26844*l+2.60976*m-.34132*s),Math.max(0,-.00420*l-.70342*m+1.70761*s)];
+}
+function mixOk(r0,g0,b0,r1,g1,b1,t){ const A=lin2ok(r0,g0,b0),B=lin2ok(r1,g1,b1); return ok2lin(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t); }
+function srgb2lin(v){ const s=v/255; return s<=.04045 ? s/12.92 : Math.pow((s+.055)/1.055, 2.4); }
+function hexToLin(hex){ const n=parseInt(hex.slice(1),16); return [.014+srgb2lin((n>>16)&255)*.88, .014+srgb2lin((n>>8)&255)*.88, .014+srgb2lin(n&255)*.88]; }
+function hash1(n){ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); }
+
+// Precompute rest rotation, bounding radius & connected skeletal neighbors for 2-bone smooth skinning!
+for(let i=0;i<NBONES;i++){
+  const b=BONES[i]; b.restR=eulerMat3(b.rot[0],b.rot[1],b.rot[2]);
+  b.maxR=Math.max(b.r[0],b.r[1],b.r[2])+b.fur*1.4;
+  b.links=[];
+}
+for(let i=1;i<NBONES;i++){ BONES[i].links.push(BONES[i].par); BONES[BONES[i].par].links.push(i); }
+
+function ellSDF(b,p){
+  const l=mulM3TV(b.restR,[p[0]-b.c[0],p[1]-b.c[1],p[2]-b.c[2]]);
+  const lx=l[0]/b.r[0],ly=l[1]/b.r[1],lz=l[2]/b.r[2],a=Math.hypot(lx,ly,lz);
+  return a*(a-1)/Math.max(Math.hypot(lx/b.r[0],ly/b.r[1],lz/b.r[2]),1e-5);
+}
+// Computes smooth secondary bone (b1, w1) for seamless joint bending
+function findSkinPair(id, p){
+  let bestB = id, bestD = 1e9;
+  for(const nb of BONES[id].links){
+    const d = ellSDF(BONES[nb], p);
+    if(d < bestD){ bestD = d; bestB = nb; }
+  }
+  const w1 = bestB !== id ? 0.46 * smoothstep(0.16, -0.025, bestD) : 0.0;
+  return w1 > 0.01 ? [bestB, w1] : [id, 0.0];
+}
+
+/* ============================================================================
+   3. SMART 2D MULTI-VIEW AUTO-SILHOUETTE SEGMENTATION + AGOUTI DETAIL LIFTING
+   ============================================================================ */
+const mvImages = { front: null, side: null, back: null };
+
+function extractMV(img, slot){
+  const W = 256, H = 256;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', {willReadFrequently:true});
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  const side = Math.min(sw, sh), sx = (sw - side) * 0.5, sy = (sh - side) * 0.5;
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, W, H);
+  const data = ctx.getImageData(0, 0, W, H).data;
+
+  // Build 4-region border background palette (top, bottom, left, right)
+  const bgS = [];
+  for(let i=0; i<16; i++){
+    const t = Math.floor((i+0.5)*W/16);
+    for(const [x,y] of [[t,3],[t,H-4],[3,t],[W-4,t]]){ const k=(y*W+x)*4; bgS.push([data[k],data[k+1],data[k+2]]); }
+  }
+  // Compute soft foreground mask + auto subject bounding box
+  const fg = new Float32Array(W*H);
+  let minX=W, maxX=0, minY=H, maxY=0, fgCount=0;
+  for(let y=0; y<H; y++){
+    const cy = (y/H - 0.5)*2;
+    for(let x=0; x<W; x++){
+      const k = (y*W+x)*4, R=data[k], G=data[k+1], B=data[k+2], A=data[k+3]/255;
+      if(A < 0.25){ fg[y*W+x]=0; continue; }
+      let conf = A;
+      // Check closest border background color
+      let minBg = 999;
+      for(let i=0;i<bgS.length;i+=4){
+        const d = (Math.abs(R-bgS[i][0])+Math.abs(G-bgS[i][1])+Math.abs(B-bgS[i][2])) / 765;
+        if(d < minBg) minBg = d;
+      }
+      const greenEx = (G - Math.max(R,B)) / 255;
+      if(greenEx > 0.042 && G > 55) conf *= Math.max(0, 1 - (greenEx - 0.042)*10.5);
+      const rad = Math.hypot((x/W-0.5)*2, cy);
+      if(rad > 0.62 && minBg < 0.14) conf *= minBg / 0.14;
+      fg[y*W+x] = conf;
+      if(conf > 0.52 && rad < 0.92){
+        if(x<minX) minX=x; if(x>maxX) maxX=x; if(y<minY) minY=y; if(y>maxY) maxY=y; fgCount++;
+      }
+    }
+  }
+  // Safe normalized bounding box of detected rabbit subject
+  let bx0=0.12, bx1=0.88, by0=0.10, by1=0.90;
+  if(fgCount > W*H*0.08 && (maxX-minX) > W*0.28 && (maxY-minY) > H*0.28){
+    bx0 = Math.max(0, (minX/W) - 0.03); bx1 = Math.min(1, (maxX/W) + 0.03);
+    by0 = Math.max(0, (minY/H) - 0.03); by1 = Math.min(1, (maxY/H) + 0.03);
+  }
+  mvImages[slot] = { w:W, h:H, data, fg, box:[bx0, by0, bx1-bx0, by1-by0] };
+}
+
+function sampleMV(mv, u, v, useMask){
+  if (!mv) return null;
+  // Map normalized UV into auto-detected subject bounding box when Auto-Crop BG is on
+  const uu = useMask ? mv.box[0] + Math.max(0, Math.min(1, u)) * mv.box[2] : u;
+  const vv = useMask ? mv.box[1] + Math.max(0, Math.min(1, v)) * mv.box[3] : v;
+  const x = Math.max(2, Math.min(mv.w - 3, Math.floor(uu * mv.w)));
+  const y = Math.max(2, Math.min(mv.h - 3, Math.floor(vv * mv.h)));
+  const k = (y * mv.w + x) * 4;
+  const conf = useMask ? mv.fg[y*mv.w + x] : (mv.data[k+3]/255);
+  if (conf < 0.06) return null;
+  const r = 0.016 + srgb2lin(mv.data[k]) * 0.86;
+  const g = 0.016 + srgb2lin(mv.data[k+1]) * 0.86;
+  const b = 0.016 + srgb2lin(mv.data[k+2]) * 0.86;
+  // Extract local high-frequency fur-ticking contrast (pixel vs 4-neighbor average) for agouti tips!
+  let br=0, bg=0, bb=0;
+  for(const [ox,oy] of [[-3,0],[3,0],[0,-3],[0,3]]){
+    const nk = ((y+oy)*mv.w + (x+ox))*4;
+    br += mv.data[nk]; bg += mv.data[nk+1]; bb += mv.data[nk+2];
+  }
+  const lumC = (mv.data[k]*0.3 + mv.data[k+1]*0.59 + mv.data[k+2]*0.11) / 255;
+  const lumB = (br*0.3 + bg*0.59 + bb*0.11) / (255 * 4);
+  const hf = Math.max(-0.22, Math.min(0.22, (lumC - lumB) * 1.8));
+  return [r, g, b, conf, hf];
+}
+
+function naturalCoat(p, tone, inner, boneId){
+  const white = Math.min(1, Math.max(0, 0.26 + 0.52*Math.exp(-Math.pow((p[2]-0.65)*1.9,2)) + 0.16*Math.max(p[1]-0.85,0) + (boneId===15?0.34:0) + tone));
+  let r=0.38+(0.80-0.38)*white, g=0.22+(0.64-0.22)*white, b=0.115+(0.43-0.115)*white;
+  if(inner > 0.01){ const k=inner*0.82; r=r*(1-k)+0.56*k; g=g*(1-k)+0.27*k; b=b*(1-k)+0.22*k; }
+  return [r, g, b];
+}
+
+function evalPresetColor(presetId, p, boneId){
+  if (presetId === 0) return null;
+  const x=p[0], y=p[1], z=p[2];
+  if (presetId === 1) { // Dutch
+    const iv=[.85,.81,.75], es=[.068,.036,.022];
+    let sad = smoothstep(0.10,-0.08,z+0.14*(y-0.5));
+    if(boneId===8||boneId===10) sad *= 1 - 0.88*smoothstep(-0.08,0.14,z);
+    const ear=(boneId===5||boneId===6)?1:smoothstep(1.16,1.30,y);
+    const chk=smoothstep(0.30,0.14,Math.hypot((Math.abs(x)-0.18)*1.1,(y-0.96)*1.05,(z-0.60)*1.1));
+    const blz=smoothstep(0.14,0.05,Math.abs(x))*smoothstep(0.45,0.72,z);
+    let dk=Math.min(1,Math.max(sad,ear,chk)*(1-0.92*blz)); if(boneId===15) dk*=0.20;
+    return { base:mixOk(iv[0],iv[1],iv[2],es[0],es[1],es[2],dk), tip:boneId===15?iv:null, tipA:boneId===15?0.75:0 };
+  }
+  if (presetId === 2) { // Himalayan
+    const iv=[.86,.83,.78], sl=[.065,.040,.030];
+    const ep=(boneId===5||boneId===6)?smoothstep(1.18,1.82,y):0;
+    const np=smoothstep(0.32,0.08,Math.hypot(x,(y-0.86)*1.15,z-0.90));
+    const pt=Math.min(1,Math.max(ep,np,smoothstep(0.24,0.08,y)*0.84,boneId===15?0.85:0));
+    return { base:mixOk(iv[0],iv[1],iv[2],sl[0],sl[1],sl[2],pt*0.92), tip:sl, tipA:pt*0.52 };
+  }
+  if (presetId === 3) { // Calico
+    const cr=[.84,.78,.68], gn=[.56,.19,.048], ch=[.062,.035,.022];
+    let gM=smoothstep(0.48,0.68,0.5+0.5*Math.sin(x*4.4+z*3.2+0.9)*Math.cos(y*3.8-x*2.6));
+    let cM=smoothstep(0.54,0.72,0.5+0.5*Math.sin(z*4.8-y*3.5+2.4)*Math.cos(x*4.1+z*2.9));
+    if(boneId===5){gM=Math.max(gM,0.9);cM*=0.2;} if(boneId===6) cM=Math.max(cM,0.88);
+    let b=mixOk(cr[0],cr[1],cr[2],gn[0],gn[1],gn[2],gM); b=mixOk(b[0],b[1],b[2],ch[0],ch[1],ch[2],cM);
+    return { base:b, tip:[.86,.58,.28], tipA:gM*(1-cM)*0.32 };
+  }
+  if (presetId === 4) { // Chinchilla
+    const sl=[.048,.055,.072], dv=[.22,.24,.28];
+    return { base:mixOk(sl[0],sl[1],sl[2],dv[0],dv[1],dv[2],Math.min(1,smoothstep(0.52,0.12,y)*0.58)),
+             tip:[.83,.86,.91], tipA:Math.min(0.92,0.58+0.28*smoothstep(0.18,0.88,y*0.6)+(boneId===15?0.2:0)) };
+  }
+  if (presetId === 5) { // Sakura
+    const mk=[.86,.81,.79], sk=[.76,.24,.34];
+    const pk=Math.min(1,Math.max((boneId===5||boneId===6)?smoothstep(1.18,1.86,y)*0.92:0,
+      smoothstep(0.24,0.04,Math.hypot(Math.abs(x)-0.16,y-0.86,z-0.76))*0.72, smoothstep(0.22,0.08,y)*0.56, boneId===15?0.72:0));
+    return { base:mixOk(mk[0],mk[1],mk[2],sk[0],sk[1],sk[2],pk), tip:[.91,.56,.66], tipA:Math.min(0.85,pk*0.62+smoothstep(0.6,1.2,y)*0.22) };
+  }
+  // Aurora
+  const sky=[.24,.54,.84], lav=[.46,.30,.78], pch=[.84,.36,.32], gld=[.88,.68,.36];
+  const gr=Math.min(1,Math.max(0,0.5+(-z*0.35-(y-0.85)*0.48)));
+  let b=gr<0.5?mixOk(sky[0],sky[1],sky[2],lav[0],lav[1],lav[2],gr*2):mixOk(lav[0],lav[1],lav[2],pch[0],pch[1],pch[2],(gr-0.5)*2);
+  if(boneId===15) b=mixOk(b[0],b[1],b[2],gld[0],gld[1],gld[2],0.72);
+  return { base:b, tip:[.92,.86,.80], tipA:Math.min(0.82,0.22+0.50*smoothstep(0.5,1.5,y)+(boneId===15?0.35:0)) };
+}
+
+function evalMVProjectedColor(p, n, tone, inner, boneId, jx, jy, cfg){
+  const nat = naturalCoat(p, tone, inner, boneId);
+  if (cfg.preset > 0) {
+    const pr = evalPresetColor(cfg.preset, p, boneId);
+    if (pr) {
+      let c = pr.base;
+      if (inner > 0.01) { const k=inner*0.46; c=[c[0]*(1-k)+.58*k, c[1]*(1-k)+.29*k, c[2]*(1-k)+.24*k]; }
+      return { base: c, tip: pr.tip, tipA: pr.tipA };
+    }
+  }
+  const hasAny = mvImages.front || mvImages.side || mvImages.back;
+  if (!hasAny || cfg.mvBlend <= 0.01) return { base: nat, tip: null, tipA: 0 };
+
+  const crop = cfg.mvCrop, flip = cfg.flipSide ? -1 : 1;
+  let wf = mvImages.front ? Math.pow(Math.max(0,  n[2]), 1.55) : 0;
+  let wb = mvImages.back  ? Math.pow(Math.max(0, -n[2]), 1.55) : 0;
+  let ws = mvImages.side  ? (Math.pow(Math.abs(n[0]), 1.35) + 0.36 * Math.max(0, n[1])) : 0;
+
+  let sr=0, sg=0, sb=0, shf=0, sw=0;
+  if (wf > 0.01) {
+    const s = sampleMV(mvImages.front, 0.5+(p[0]/0.86)*crop+jx, 0.52-((p[1]-0.82)/1.70)*crop+jy, cfg.bgMask);
+    if (s) { const w=wf*s[3]; sr+=s[0]*w; sg+=s[1]*w; sb+=s[2]*w; shf+=s[4]*w; sw+=w; }
+  }
+  if (wb > 0.01) {
+    const s = sampleMV(mvImages.back,  0.5-(p[0]/0.86)*crop+jx, 0.54-((p[1]-0.68)/1.55)*crop+jy, cfg.bgMask);
+    if (s) { const w=wb*s[3]; sr+=s[0]*w; sg+=s[1]*w; sb+=s[2]*w; shf+=s[4]*w; sw+=w; }
+  }
+  if (ws > 0.01) {
+    const s = sampleMV(mvImages.side,  0.5+flip*(p[2]/1.80)*crop+jx, 0.52-((p[1]-0.78)/1.68)*crop+jy, cfg.bgMask);
+    if (s) { const w=ws*s[3]; sr+=s[0]*w; sg+=s[1]*w; sb+=s[2]*w; shf+=s[4]*w; sw+=w; }
+  }
+
+  let col = nat, tip = null, tipA = 0;
+  if (sw > 0.02) {
+    const mr=sr/sw, mg=sg/sw, mb=sb/sw, hf=shf/sw;
+    const t = cfg.mvBlend * Math.min(1, sw*1.5) * (1 - inner*0.64);
+    col = mixOk(nat[0], nat[1], nat[2], mr, mg, mb, t);
+    // Lift high-frequency photo agouti ticking onto the outer tip Gaussian lobe!
+    if (Math.abs(hf) > 0.025) {
+      const mul = 1.0 + hf * 1.45;
+      tip = [Math.min(0.92, Math.max(0.015, col[0]*mul)), Math.min(0.92, Math.max(0.015, col[1]*mul)), Math.min(0.92, Math.max(0.015, col[2]*mul))];
+      tipA = Math.min(0.62, Math.abs(hf) * 3.0 * t);
+    }
+  }
+  if (boneId === 15 && n[2] < 0.15) {
+    const tk = 0.56 * smoothstep(0.15, -0.5, n[2]);
+    col = [col[0]*(1-tk)+.86*tk, col[1]*(1-tk)+.83*tk, col[2]*(1-tk)+.79*tk];
+  }
+  return { base: col, tip, tipA };
+}
+
+/* ---------- Studio Palettes, Presets & Lighting Moods ---------- */
+const NATURAL_SW = [
+  ['Snow Ivory','#f4efe6'],['Warm Cream','#e8d5b8'],['Honey Fawn','#cfa06d'],['Cinnamon','#b86938'],
+  ['Chestnut','#7d4425'],['Espresso','#3b2418'],['Charcoal','#25272d'],['Silver Mist','#aeb5be']
+];
+const PASTEL_SW = [
+  ['Sakura Blush','#d97b8d'],['Peach Sorbet','#ebb08e'],['Buttercup','#ebd07e'],['Sage Mint','#8ec4a8'],
+  ['Glacier Blue','#7eb4de'],['Soft Lavender','#a78ed6'],['Berry Plum','#8c466e'],['Terracotta','#c45a47']
+];
+const PRESETS = [
+  {id:0,name:'2D MV Photo',bg:'linear-gradient(135deg,#d8be98,#6f543b)'},
+  {id:1,name:'Dutch Classic',bg:'linear-gradient(135deg,#3b2418 50%,#f4efe6 50%)'},
+  {id:2,name:'Himalayan',bg:'radial-gradient(circle at 70% 30%,#432d24,#f4f0e8 68%)'},
+  {id:3,name:'Calico',bg:'conic-gradient(#c86d36 0 120deg,#3a2319 120deg 240deg,#f4e8d6 240deg)'},
+  {id:4,name:'Chinchilla',bg:'linear-gradient(135deg,#dce3ee,#2b303a)'},
+  {id:5,name:'Sakura Frost',bg:'linear-gradient(135deg,#f5c2cf,#f4ecea)'},
+  {id:6,name:'Aurora',bg:'linear-gradient(135deg,#7eb4de,#b595e3,#f0a496)'}
+];
+const MOODS = [
+  {name:'Atelier',chip:'linear-gradient(135deg,#7e7a73,#35383e)',
+   bgBot:[.13,.14,.16],bgTop:[.33,.31,.28],flr:[.27,.26,.24],key:[1.08,.95,.79],fill:[.42,.52,.68],amb:[.33,.36,.42],rim:[.28,.20,.14]},
+  {name:'Daylight',chip:'linear-gradient(135deg,#99a3a8,#3f4b54)',
+   bgBot:[.14,.19,.24],bgTop:[.42,.45,.46],flr:[.34,.38,.40],key:[1.04,.97,.89],fill:[.46,.56,.72],amb:[.36,.40,.47],rim:[.22,.24,.26]},
+  {name:'Golden Hour',chip:'linear-gradient(135deg,#ba8560,#402c2c)',
+   bgBot:[.16,.11,.11],bgTop:[.46,.31,.22],flr:[.32,.22,.17],key:[1.22,.82,.48],fill:[.36,.42,.64],amb:[.32,.26,.26],rim:[.44,.25,.10]},
+  {name:'Twilight',chip:'linear-gradient(135deg,#35436b,#121626)',
+   bgBot:[.035,.045,.08],bgTop:[.11,.14,.24],flr:[.07,.09,.15],key:[.80,.88,1.10],fill:[.32,.26,.48],amb:[.21,.25,.37],rim:[.34,.40,.54]},
+  {name:'Rose Studio',chip:'linear-gradient(135deg,#b59795,#524044)',
+   bgBot:[.22,.17,.18],bgTop:[.48,.39,.38],flr:[.39,.32,.32],key:[1.08,.94,.86],fill:[.50,.46,.58],amb:[.37,.34,.37],rim:[.30,.21,.18]}
+];
+
+/* ============================================================================
+   4. WEBGL2 SMOOTH-SKINNED 4D GAUSSIAN SPLATTING SHADERS
+   ============================================================================ */
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+`;
+
+// 4A. Studio Backdrop + Floor + Dynamic Hop Shadow + Interactive Carrot Treat & Ripple
+const BG_VS = `${HEAD}
+out vec2 vUv;
+void main(){
+  vUv = vec2(gl_VertexID==1 ? 2.0 : 0.0, gl_VertexID==2 ? 2.0 : 0.0);
+  gl_Position = vec4(vUv * 2.0 - 1.0, 0.9999, 1.0);
+}`;
+const BG_FS = `${HEAD}
+in vec2 vUv;
+uniform vec2 uRes;
+uniform vec3 uCamPos, uCamFw, uCamRt, uCamUp;
+uniform float uTanHalfFov;
+uniform vec3 uBgBot, uBgTop, uFloorCol, uKeyDir, uBunnyPos;
+uniform vec4 uTarget; // x, z, age, hasTreat
+out vec4 outColor;
+void main(){
+  vec2 ndc = vUv * 2.0 - 1.0;
+  float asp = uRes.x / uRes.y;
+  vec3 rd = normalize(uCamFw + uCamRt * (ndc.x * asp * uTanHalfFov) + uCamUp * (ndc.y * uTanHalfFov));
+  vec3 col = mix(uBgBot, uBgTop, clamp(vUv.y * 1.08, 0.0, 1.0));
+  if(rd.y < -0.002){
+    float t = -uCamPos.y / rd.y;
+    if(t > 0.0 && t < 45.0){
+      vec3 fp = uCamPos + rd * t;
+      float dR = length(fp.xz);
+      float ring = smoothstep(0.025, 0.0, abs(fract(dR * 0.45) - 0.5)) * 0.032 * exp(-dR * 0.18);
+      float hopH = max(0.0, uBunnyPos.y);
+      vec2 shOff = uBunnyPos.xz - uKeyDir.xz * (0.14 + hopH * 0.35);
+      vec2 d = (fp.xz - shOff) / (0.62 + hopH * 0.55);
+      float sh = exp(-dot(d, d) * 1.85) * (0.62 / (1.0 + hopH * 1.45));
+      vec3 fl = uFloorCol * (1.0 - sh) + vec3(ring);
+      if(uTarget.w > 0.5){
+        vec2 td = fp.xz - uTarget.xy;
+        float dist = length(td);
+        // Expanding golden ripple + cute miniature carrot treat on the studio floor!
+        float rp = smoothstep(0.03, 0.0, abs(dist - (0.09 + fract(uTarget.z * 0.85) * 0.34))) * max(0.0, 1.0 - fract(uTarget.z * 0.85));
+        fl += vec3(0.95, 0.82, 0.62) * rp * 0.48;
+        // Carrot body (oriented softly on floor) + leafy green top
+        vec2 c = vec2(td.x * 0.85 + td.y * 0.52, -td.x * 0.52 + td.y * 0.85);
+        float cLen = clamp((c.x + 0.09) / 0.18, 0.0, 1.0);
+        float cWid = mix(0.010, 0.044, cLen);
+        float carrot = smoothstep(cWid + 0.008, cWid - 0.004, abs(c.y)) * step(-0.095, c.x) * step(c.x, 0.092);
+        float leaf = smoothstep(0.055, 0.015, length(c - vec2(0.115, 0.0))) * step(0.085, c.x);
+        float cSh = exp(-dot(c - vec2(0.01, -0.025), c - vec2(0.01, -0.025)) * 120.0) * 0.45;
+        fl *= (1.0 - cSh);
+        fl = mix(fl, vec3(0.86, 0.34, 0.06) * (0.75 + 0.45 * cLen), carrot);
+        fl = mix(fl, vec3(0.18, 0.52, 0.16), leaf * 0.9);
+      }
+      col = mix(fl, col, smoothstep(5.5, 19.0, t));
+    }
+  }
+  outColor = vec4(col, 1.0);
+}`;
+
+// 4B. 2-Bone Smooth-Skinned Solid Undercoat + Blinking Eyes + Nose
+const CORE_VS = `${HEAD}
+layout(location=0) in vec4 aPosBone; // xyz = bone0-local pos, w = b0
+layout(location=1) in vec4 aSkin;    // xyz = bone1-local pos, w = b1 + w1
+layout(location=2) in vec4 aNrmType; // xyz = rest nrm, w = type (0=core,1=eye,2=nose)
+layout(location=3) in vec4 aCol;     // rgb = linear color, a = baked crevice AO
+uniform mat4 uViewProj;
+uniform vec4 uBonePos[16];
+uniform mat3 uBoneRot[16];
+uniform float uBlink;
+out vec3 vWPos, vWNrm, vCol;
+out float vType, vAO;
+void main(){
+  int b0 = int(aPosBone.w + 0.5);
+  int b1 = int(aSkin.w + 0.0001);
+  float w1 = clamp(aSkin.w - float(b1), 0.0, 0.5);
+  vec3 lp0 = aPosBone.xyz;
+  if(aNrmType.w > 0.5 && aNrmType.w < 1.5) lp0.y = mix(lp0.y, 0.155, uBlink);
+  vec3 wp0 = uBonePos[b0].xyz + uBoneRot[b0] * lp0;
+  vec3 wn0 = uBoneRot[b0] * aNrmType.xyz;
+  vec3 wp = wp0, wn = wn0;
+  if(w1 > 0.005){
+    vec3 wp1 = uBonePos[b1].xyz + uBoneRot[b1] * aSkin.xyz;
+    vec3 wn1 = uBoneRot[b1] * aNrmType.xyz;
+    wp = mix(wp0, wp1, w1);
+    wn = normalize(mix(wn0, wn1, w1));
+  } else wn = normalize(wn0);
+  vWPos = wp; vWNrm = wn; vCol = aCol.rgb; vAO = aCol.a; vType = aNrmType.w;
+  gl_Position = uViewProj * vec4(wp, 1.0);
+}`;
+const CORE_FS = `${HEAD}
+in vec3 vWPos, vWNrm, vCol;
+in float vType, vAO;
+uniform vec3 uCamPos, uKeyDir, uFillDir, uKeyCol, uFillCol, uAmbCol, uRimCol, uFloorCol;
+out vec4 outColor;
+float powS(float x, float y){ return x > 1e-6 ? pow(x, y) : 0.0; }
+void main(){
+  vec3 n = normalize(vWNrm), rd = normalize(vWPos - uCamPos);
+  if(vType > 0.5 && vType < 1.5){
+    float fres = powS(clamp(1.0 - max(dot(n, -rd), 0.0), 0.0, 1.0), 1.9);
+    float gl1 = powS(max(dot(reflect(rd, n), uKeyDir), 0.0), 60.0);
+    float gl2 = powS(max(dot(reflect(rd, n), uFillDir), 0.0), 110.0);
+    vec3 col = vec3(.018,.010,.008) + vec3(.22,.10,.032)*fres*(.45+.55*smoothstep(.2,-.5,n.y))
+             + gl1*uKeyCol*1.5 + gl2*uFillCol*.85 + vec3(smoothstep(.25,.85,reflect(rd,n).y)*.045);
+    outColor = vec4(col, 1.0);
+  } else if(vType > 1.5){
+    float a = max(dot(n, uKeyDir), 0.0), b = max(dot(n, uFillDir), 0.0);
+    vec3 col = vec3(.28,.115,.098) * (uAmbCol + a*uKeyCol + b*uFillCol)
+             + .16 * uKeyCol * powS(max(dot(reflect(rd, n), uKeyDir), 0.0), 22.0);
+    outColor = vec4(col, 1.0);
+  } else {
+    float a = max(dot(n, uKeyDir), 0.0), b = max(dot(n, uFillDir), 0.0);
+    float bounce = max(0.0, -n.y) * 0.34;
+    float rim = powS(clamp(1.0 - max(dot(n, -rd), 0.0), 0.0, 1.0), 3.0);
+    vec3 col = vCol * .84 * vAO * (uAmbCol + a*uKeyCol + b*uFillCol + bounce*uFloorCol) + rim * uRimCol * .24;
+    outColor = vec4(col, 1.0);
+  }
+}`;
+
+// 4C. 2-Bone Smooth-Skinned Instanced 4D Anisotropic Gaussian Fur Splats (EWA + WBOIT)
+const SPLAT_VS = `${HEAD}
+layout(location=0) in vec4 aRootBone; // xyz = bone0-local root, w = b0
+layout(location=1) in vec4 aSkin;     // xyz = bone1-local root, w = b1 + w1
+layout(location=2) in vec4 aNrmLen;   // xyz = rest nrm, w = strand length L
+layout(location=3) in vec4 aFlowRad;  // xyz = rest flow axis, w = radial sigma
+layout(location=4) in vec4 aMeta;     // x = seed, y = kind(0=root,1=tip,2=whisker), z = innerEar, w = crevice+eye AO
+layout(location=5) in vec4 aBaseCol;  // rgb = linear coat/MV/dye color, a = dyeStrength
+layout(location=6) in vec4 aTipCol;   // rgb = linear tip frost / agouti color, a = tipStrength
+layout(location=7) in vec4 aGroom;    // xyz = bone0-local 3D groom offset, w = groomStrength
+
+uniform mat4 uViewMat, uProjMat;
+uniform vec2 uRes;
+uniform float uTime, uWindAmt, uFurScale;
+uniform vec3 uCamPos, uKeyDir, uFillDir, uKeyCol, uFillCol, uAmbCol, uRimCol, uFloorCol;
+uniform vec4 uBonePos[16];
+uniform mat3 uBoneRot[16];
+
+out vec2 vQuad;
+out vec3 vLit;
+out float vStr, vDepth;
+
+float powS(float x, float y){ return x > 1e-6 ? pow(x, y) : 0.0; }
+vec3 powS3(vec3 v, float y){ return vec3(powS(v.x,y), powS(v.y,y), powS(v.z,y)); }
+
+void main(){
+  vec2 qv = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, (gl_VertexID & 2) == 0 ? -1.0 : 1.0);
+  int b0 = int(aRootBone.w + 0.5);
+  int b1 = int(aSkin.w + 0.0001);
+  float w1 = clamp(aSkin.w - float(b1), 0.0, 0.5);
+  mat3 r0 = uBoneRot[b0];
+  vec3 rootW = uBonePos[b0].xyz + r0 * aRootBone.xyz;
+  vec3 nW = r0 * aNrmLen.xyz;
+  vec3 restAxisW = r0 * aFlowRad.xyz;
+  if(w1 > 0.005){
+    mat3 r1 = uBoneRot[b1];
+    rootW = mix(rootW, uBonePos[b1].xyz + r1 * aSkin.xyz, w1);
+    nW = mix(nW, r1 * aNrmLen.xyz, w1);
+    restAxisW = mix(restAxisW, r1 * aFlowRad.xyz, w1);
+  }
+  nW = normalize(nW);
+  restAxisW = normalize(restAxisW);
+
+  float seed = aMeta.x, kind = aMeta.y, inner = aMeta.z, ao = aMeta.w;
+  float L = aNrmLen.w * (kind > 1.5 ? 1.0 : uFurScale);
+  vec3 centerW, axisW;
+  float rad = aFlowRad.w, axial = L * 0.28, density = 1.0;
+
+  if(kind > 1.5){
+    centerW = rootW; axisW = restAxisW; axial = L; density = 1.05;
+  } else {
+    vec3 wind = vec3(.75, .14, .42) * uWindAmt * (sin(uTime*2.1 + rootW.x*3.4 + rootW.z*2.7) + .36*sin(uTime*4.2 - rootW.z*6.5 + rootW.y*4.5));
+    wind -= nW * dot(nW, wind);
+    vec3 gLoc = r0 * aGroom.xyz; gLoc -= nW * dot(nW, gLoc);
+    vec3 g = normalize(restAxisW + wind * (.22 + .09 * seed) + gLoc * (1.45 * aGroom.w) + nW * (.12 * aGroom.w));
+    vec3 g0 = normalize(nW * .82 + g * .68);
+    vec3 g1 = normalize(g * 1.32 + nW * .14);
+    if(kind < 0.5){
+      centerW = rootW + g0 * (L * 0.25); axisW = g0; axial = L * 0.29;
+      density = mix(0.86, 1.26, seed) * mix(1.0, 0.72, inner);
+    } else {
+      centerW = rootW + g0 * (L * 0.43) + g1 * (L * 0.28); axisW = g1; rad *= 0.76; axial = L * 0.30;
+      density = mix(0.68, 1.06, seed) * mix(1.0, 0.65, inner);
+    }
+  }
+
+  vec4 V = uViewMat * vec4(centerW, 1.0);
+  float depth = -V.z;
+  if(depth < 0.18){ gl_Position = vec4(2.0); vQuad = qv; vLit = vec3(0.); vStr = 0.; vDepth = 10.; return; }
+
+  vec4 clip = uProjMat * vec4(V.xy, V.z + 0.017, 1.0);
+  vec2 ndc = clip.xy / clip.w;
+  if(abs(ndc.x) > 1.35 || abs(ndc.y) > 1.35){ gl_Position = vec4(2.0); vQuad = qv; vLit = vec3(0.); vStr = 0.; vDepth = 10.; return; }
+
+  vec3 va = mat3(uViewMat) * axisW;
+  float fx = uProjMat[0][0] / depth, fy = uProjMat[1][1] / depth;
+  vec2 axisPx = vec2(va.x - va.z * V.x / V.z, va.y - va.z * V.y / V.z) * vec2(fx * 0.5 * uRes.x, fy * 0.5 * uRes.y) * axial;
+  float radPx = max(0.95, rad * fy * 0.5 * uRes.y);
+  float axLen = length(axisPx);
+  vec2 dir2D = axLen > 1e-3 ? axisPx / axLen : vec2(0.0, 1.0);
+  vec2 perp2D = vec2(-dir2D.y, dir2D.x);
+  float sigMaj = sqrt(axLen * axLen + radPx * radPx);
+
+  vec2 pxOff = dir2D * (qv.x * sigMaj * 2.55) + perp2D * (qv.y * radPx * 2.55);
+  gl_Position = vec4(ndc + pxOff * (2.0 / uRes), clip.z / clip.w, 1.0);
+
+  vec3 rd = normalize(centerW - uCamPos);
+  if(kind > 1.5){
+    vLit = vec3(.80, .72, .58) * (.55 + .45 * uKeyCol); vStr = density;
+  } else {
+    float tip = kind;
+    float dyePow = mix(1.13, .89, seed);
+    vec3 col = powS3(aBaseCol.rgb, dyePow) * mix(0.75, 1.22, seed) * mix(0.96, 1.05, tip);
+    if(aTipCol.a > 1e-4){
+      vec3 st = powS3(aTipCol.rgb, mix(1.07, .91, seed)) * mix(0.84, 1.20, seed);
+      col = mix(col, st, aTipCol.a * mix(0.16, 0.92, tip));
+    }
+    col *= mix(ao, 0.5 + 0.5 * ao, tip); // crevice AO stronger at roots, lighter at sunlit tips!
+    vec3 gn = normalize(nW * mix(0.82, 0.65, tip) - axisW * mix(0.14, 0.26, tip) - rd * 0.16);
+    float wk = clamp((dot(gn, uKeyDir) + 0.34) * 0.746, 0.0, 1.0);
+    float wf = clamp((dot(gn, uFillDir) + 0.25) * 0.80, 0.0, 1.0);
+    float bounce = max(0.0, -gn.y) * 0.32;
+    float fres = powS(clamp(1.0 - max(dot(gn, -rd), 0.0), 0.0, 1.0), 2.6);
+    float sss = fres * (0.28 + 0.72 * wk) * (0.35 + 0.65 * tip);
+    vec3 diff = uAmbCol * mix(0.84, 1.04, tip) + wk * uKeyCol * mix(0.76, 1.05, tip)
+              + wf * uFillCol * mix(0.82, 1.02, tip) + bounce * uFloorCol;
+    vec3 lit = col * diff + (col * 0.65 + vec3(0.18)) * uRimCol * sss * 1.12;
+    vec3 H = normalize(uKeyDir - rd);
+    float td = dot(axisW, H), sinT = sqrt(max(0.0, 1.0 - td * td));
+    float s1 = powS(sinT, 24.0) * (0.28 + 0.72 * tip);
+    float s2 = powS(sinT,  8.0) * (0.18 + 0.48 * tip);
+    vec3 sheen = mix(vec3(1.0), col * 1.3 + vec3(0.25), 0.45);
+    lit += uKeyCol * (s1 * 0.16 * sheen + s2 * 0.042 * (col + vec3(0.08))) * (0.45 + 0.55 * seed);
+    vLit = lit;
+    vStr = density * clamp(1.0 / sqrt(1.0 + (axLen / max(radPx, 0.5)) * 0.10), 0.55, 1.30);
+  }
+  vQuad = qv; vDepth = depth;
+}`;
+
+const SPLAT_FS = `${HEAD}
+in vec2 vQuad; in vec3 vLit; in float vStr, vDepth;
+layout(location=0) out vec4 outAccum;
+layout(location=1) out vec4 outTau;
+void main(){
+  vec2 q = vQuad * 2.55; float r2 = dot(q, q);
+  if(r2 > 6.5025) discard;
+  float w = vStr * exp(-0.5 * r2);
+  float zW = exp(-clamp(vDepth - 1.2, 0.0, 8.0) * 1.45);
+  outAccum = vec4(vLit * (w * zW), w * zW);
+  outTau = vec4(w, 0.0, 0.0, 0.0);
+}`;
+
+const COMP_FS = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uCore, uAccum, uTau;
+out vec4 outColor;
+float powS(float x, float y){ return x > 1e-6 ? pow(x, y) : 0.0; }
+vec3 pbrNeutral(vec3 c){
+  const float sc = .76, ds = .15;
+  float x = min(c.r, min(c.g, c.b));
+  c -= (x < .08 ? x - 6.25 * x * x : .04);
+  float pk = max(c.r, max(c.g, c.b));
+  if(pk < sc) return max(c, vec3(0.));
+  const float d = 1. - sc;
+  float np = 1. - d * d / (pk + d - sc);
+  c *= np / pk;
+  return max(mix(c, vec3(np), 1. - 1. / (ds * (pk - np) + 1.)), vec3(0.));
+}
+void main(){
+  vec3 bg = texture(uCore, vUv).rgb;
+  vec4 acc = texture(uAccum, vUv);
+  float tau = texture(uTau, vUv).r;
+  vec3 col = acc.a > 1e-5 ? mix(bg, acc.rgb / acc.a, 1.0 - exp(-tau * 1.12)) : bg;
+  vec2 sp = vUv - 0.5;
+  col *= 1.0 - 0.22 * dot(sp, sp);
+  col = pbrNeutral(col);
+  col = vec3(powS(col.r, 1./2.2), powS(col.g, 1./2.2), powS(col.b, 1./2.2));
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+/* ============================================================================
+   5. ENGINE INITIALIZATION, 4D ACTIONS, CARROT TREAT & BONE-CULLED 3D BRUSH
+   ============================================================================ */
+const $ = s => document.querySelector(s);
+const c = $('#c'), statusBadge = $('#statusBadge'), errEl = $('#err'), cursorEl = $('#brushCursor');
+const ringInner = cursorEl.querySelector('.ri'), toastEl = $('#toast'), hintEl = $('#hint'), panelEl = $('#panel');
+const isMob = () => window.matchMedia('(max-width:860px), (orientation:portrait) and (max-width:1024px)').matches;
+
+function fail(e){ errEl.style.display='block'; errEl.textContent=String(e); statusBadge.textContent='Unavailable'; console.error(e); }
+let toastT;
+function toast(m){ toastEl.textContent=m; toastEl.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>toastEl.classList.remove('show'), 1800); }
+
+const state = {
+  tool: 'play', action: 'idle', color: '#d97b8d', colorName: 'Sakura Blush',
+  size: 0.095, flow: 0.64, feather: 0.74, combPaint: true,
+  mood: 0, lightAngle: 0, wind: true, showJoy: true, autoSpin: false,
+  pack: 0, preset: 0, mvBlend: 0.90, mvCrop: 0.76, bgMask: true, flipSide: false,
+  lop: 0.0, fluff: 1.0, splatTarget: 38000, dprCap: 1.5
+};
+let curLin = hexToLin(state.color);
+
+const bunny = {
+  x: 0, y: 0, z: 0, yaw: 0.55, speed: 0, phase: 0, blink: 0, blinkT: 2.2,
+  earLagX: 0, earLagV: 0, binkyTwist: 0,
+  targetX: 0, targetZ: 0, hasTreat: false, treatAge: 0, munchTimer: 0, celebrateTimer: 0
+};
+const cam = { yaw: 0.62, pitch: 0.22, dist: 2.75, tx: 0, ty: 0.66, tz: 0 };
+const joy = { active: false, id: null, dx: 0, dy: 0 };
+const keys = {};
+const actW = { idle:1, walk:0, hop:0, binky:0, sit:0, wash:0, sniff:0, sleep:0 };
+
+// Shared exact camera projection frame (fixes mobile portrait floor-tap alignment!)
+function getCamFrame(){
+  const asp = c.width / c.height;
+  const fov = asp < 0.85 ? 0.82 : 0.64;
+  const tanH = Math.tan(fov * 0.5);
+  const eye = [
+    cam.tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+    Math.max(0.16, cam.ty + Math.sin(cam.pitch) * cam.dist),
+    cam.tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist
+  ];
+  const fw = norm3([cam.tx-eye[0], cam.ty-eye[1], cam.tz-eye[2]]);
+  const rt = norm3([fw[2], 0, -fw[0]]);
+  const up = [rt[1]*fw[2]-rt[2]*fw[1], rt[2]*fw[0]-rt[0]*fw[2], rt[0]*fw[1]-rt[1]*fw[0]];
+  return { asp, fov, tanH, eye, fw, rt, up };
+}
+
+try {
+  const g = c.getContext('webgl2', {alpha:false, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'high-performance'});
+  if (!g) throw Error('WebGL2 unavailable. Enable browser hardware acceleration.');
+  if (!g.getExtension('EXT_color_buffer_float') && !g.getExtension('EXT_color_buffer_half_float'))
+    throw Error('Floating-point render targets (EXT_color_buffer_float) are not supported on this device.');
+  g.getExtension('EXT_float_blend');
+
+  function compShader(type, src){
+    const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s);
+    if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(s));
+    return s;
+  }
+  function makeProg(vsSrc, fsSrc, uNames){
+    const p = g.createProgram(), vs = compShader(g.VERTEX_SHADER, vsSrc), fs = compShader(g.FRAGMENT_SHADER, fsSrc);
+    g.attachShader(p, vs); g.attachShader(p, fs); g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
+    g.deleteShader(vs); g.deleteShader(fs);
+    const u = {};
+    for (const k of uNames) u[k] = g.getUniformLocation(p, k) || g.getUniformLocation(p, k + '[0]');
+    return {p, u};
+  }
+
+  const bgProg    = makeProg(BG_VS, BG_FS, ['uRes','uCamPos','uCamFw','uCamRt','uCamUp','uTanHalfFov','uBgBot','uBgTop','uFloorCol','uKeyDir','uBunnyPos','uTarget']);
+  const coreProg  = makeProg(CORE_VS, CORE_FS, ['uViewProj','uBonePos','uBoneRot','uCamPos','uBlink','uKeyDir','uFillDir','uKeyCol','uFillCol','uAmbCol','uRimCol','uFloorCol']);
+  const splatProg = makeProg(SPLAT_VS, SPLAT_FS, ['uViewMat','uProjMat','uRes','uTime','uWindAmt','uFurScale','uCamPos','uKeyDir','uFillDir','uKeyCol','uFillCol','uAmbCol','uRimCol','uFloorCol','uBonePos','uBoneRot']);
+  const compProg  = makeProg(BG_VS, COMP_FS, ['uCore','uAccum','uTau']);
+
+  /* ---------- Build 2-Bone Smooth-Skinned Solid Core Mesh ---------- */
+  const coreVAO = g.createVertexArray();
+  const cBufs = Array.from({length:4}, () => g.createBuffer()), coreIdxB = g.createBuffer();
+  let coreVertCount = 0, coreVerts = 0, coreRestPos, coreRestNrm, coreBoneId, coreInner, coreType, coreColArr;
+
+  function computeCreviceAO(id, p){
+    let minD = 1.0;
+    for(let j=0; j<NBONES; j++){
+      if(j === id) continue;
+      const d = ellSDF(BONES[j], p);
+      if(d < minD) minD = d;
+    }
+    return 0.62 + 0.38 * smoothstep(-0.02, 0.16, minD);
+  }
+
+  function buildCoreMesh(){
+    const latN = 12, lonN = 18;
+    const posL=[], skinL=[], nrmL=[], colL=[], idxL=[];
+    const rPos=[], rNrm=[], rBone=[], rInn=[], rTyp=[];
+    function addSphere(boneId, center, radii, rotM, type, isInnerEar){
+      const base = posL.length / 4, piv0 = BONES[boneId].piv;
+      for(let i=0;i<=latN;i++){
+        const th = i*Math.PI/latN, st = Math.sin(th), ct = Math.cos(th);
+        for(let j=0;j<=lonN;j++){
+          const ph = j*Math.PI*2/lonN, ux = st*Math.cos(ph), uy = ct, uz = st*Math.sin(ph);
+          const wp = mulM3V(rotM, [ux*radii[0], uy*radii[1], uz*radii[2]]);
+          wp[0]+=center[0]; wp[1]+=center[1]; wp[2]+=center[2];
+          const wn = norm3(mulM3V(rotM, [ux/radii[0], uy/radii[1], uz/radii[2]]));
+          const [b1, w1] = type === 0 ? findSkinPair(boneId, wp) : [boneId, 0.0];
+          const piv1 = BONES[b1].piv;
+          posL.push(wp[0]-piv0[0], wp[1]-piv0[1], wp[2]-piv0[2], boneId);
+          skinL.push(wp[0]-piv1[0], wp[1]-piv1[1], wp[2]-piv1[2], b1 + w1);
+          nrmL.push(wn[0], wn[1], wn[2], type);
+          const inn = isInnerEar ? smoothstep(.32,.84,uz)*smoothstep(-.88,-.25,uy)*(1-smoothstep(.76,1,uy)) : 0;
+          const ao = type === 0 ? computeCreviceAO(boneId, wp) : 1.0;
+          colL.push(0.6, 0.45, 0.3, ao);
+          rPos.push(wp[0], wp[1], wp[2]); rNrm.push(wn[0], wn[1], wn[2]);
+          rBone.push(boneId); rInn.push(inn); rTyp.push(type);
+        }
+      }
+      const stride = lonN + 1;
+      for(let i=0;i<latN;i++) for(let j=0;j<lonN;j++){
+        const a=base+i*stride+j, b=a+stride; idxL.push(a,b,a+1, b,b+1,a+1);
+      }
+    }
+    for(let i=0;i<NBONES;i++){
+      const b=BONES[i]; addSphere(i, b.c, [b.r[0]*0.94, b.r[1]*0.94, b.r[2]*0.94], b.restR, 0, i===5||i===6);
+    }
+    const idM = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    addSphere(3, [ 0.178, 0.995, 0.725], [0.056, 0.068, 0.058], idM, 1, false);
+    addSphere(3, [-0.178, 0.995, 0.725], [0.056, 0.068, 0.058], idM, 1, false);
+    addSphere(4, [ 0.000, 0.875, 0.955], [0.056, 0.042, 0.048], idM, 2, false);
+
+    coreRestPos = new Float32Array(rPos); coreRestNrm = new Float32Array(rNrm);
+    coreBoneId = new Uint8Array(rBone); coreInner = new Float32Array(rInn); coreType = new Uint8Array(rTyp);
+    coreColArr = new Float32Array(colL); coreVerts = rBone.length; coreVertCount = idxL.length;
+
+    g.bindVertexArray(coreVAO);
+    [new Float32Array(posL), new Float32Array(skinL), new Float32Array(nrmL), coreColArr].forEach((arr, idx) => {
+      g.bindBuffer(g.ARRAY_BUFFER, cBufs[idx]);
+      g.bufferData(g.ARRAY_BUFFER, arr, idx===3 ? g.DYNAMIC_DRAW : g.STATIC_DRAW);
+      g.enableVertexAttribArray(idx); g.vertexAttribPointer(idx, 4, g.FLOAT, false, 0, 0);
+    });
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, coreIdxB); g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint32Array(idxL), g.STATIC_DRAW);
+    g.bindVertexArray(null);
+  }
+  buildCoreMesh();
+
+  /* ---------- Build 2-Bone Smooth-Skinned 4D Gaussian Fur Splats ---------- */
+  const splatVAO = g.createVertexArray();
+  const sBufs = Array.from({length:8}, () => g.createBuffer());
+  let numSplats = 0, numStrands = 0;
+  let stRestPos, stRestNrm, stBone, stInner, stTone, stSeed, stBaseNat, stBaseCol, stTipCol, stGroom;
+  let gpuBaseCol, gpuTipCol, gpuGroom;
+  // Per-bone strand ranges for ultra-fast ~5× bone-culled 3D brush painting!
+  const boneStrandStart = new Int32Array(NBONES), boneStrandEnd = new Int32Array(NBONES);
+
+  function buildFurSplats(targetSplats){
+    const targetStrands = Math.floor((targetSplats - 48) / 2);
+    const areas = BONES.map(b => {
+      const p=1.6075, r=b.r;
+      return b.den * Math.pow((Math.pow(r[0]*r[1],p)+Math.pow(r[1]*r[2],p)+Math.pow(r[2]*r[0],p))/3, 1/p);
+    });
+    const totArea = areas.reduce((a,b)=>a+b, 0);
+    const sPos=[], sNrm=[], sBone=[], sInn=[], sTon=[], sSd=[];
+    const gRoot=[], gSkin=[], gNrm=[], gFlow=[], gMeta=[];
+    const golden = Math.PI * (3 - Math.sqrt(5));
+
+    for(let id=0; id<NBONES; id++){
+      boneStrandStart[id] = sBone.length;
+      const b = BONES[id], piv0 = b.piv;
+      const count = Math.max(80, Math.round(targetStrands * (areas[id] / totArea) * 1.28));
+      for(let k=0; k<count; k++){
+        const h1=hash1(id*9173+k*1.17), h2=hash1(id*4211+k*2.31), h3=hash1(id*7331+k*3.79);
+        const y = 1 - ((k + 0.25 + 0.5*h1)/count)*2, rY = Math.sqrt(Math.max(0, 1-y*y));
+        const th = golden*k + (h2-0.5)*0.45, ux = Math.cos(th)*rY, uy = y, uz = Math.sin(th)*rY;
+        const loc = mulM3V(b.restR, [ux*b.r[0], uy*b.r[1], uz*b.r[2]]);
+        const root = [b.c[0]+loc[0], b.c[1]+loc[1], b.c[2]+loc[2]];
+        const n = norm3(mulM3V(b.restR, [ux/b.r[0], uy/b.r[1], uz/b.r[2]]));
+
+        let eyeAO = 1.0, lenMul = 1.0;
+        if(id === 3 || id === 4){
+          const dEL = Math.hypot((root[0]-0.178)/0.088, (root[1]-0.995)/0.100, (root[2]-0.725)/0.088);
+          const dER = Math.hypot((root[0]+0.178)/0.088, (root[1]-0.995)/0.100, (root[2]-0.725)/0.088);
+          const dN  = Math.hypot(root[0]/0.072, (root[1]-0.875)/0.058, (root[2]-0.955)/0.072);
+          const md = Math.min(dEL, dER, dN);
+          if(md < 0.84) continue;
+          lenMul = 0.26 + 0.74*smoothstep(0.84, 1.72, md);
+          eyeAO = 0.78 + 0.22*smoothstep(0.84, 1.38, Math.min(dEL, dER));
+        }
+
+        let minOther = 1.0, buried = false;
+        for(let j=0; j<NBONES; j++){
+          if(j === id) continue;
+          const d = ellSDF(BONES[j], root);
+          if(d < -0.028){ buried = true; break; }
+          if(d < minOther) minOther = d;
+        }
+        if(buried) continue;
+        const ao = eyeAO * (0.64 + 0.36 * smoothstep(-0.02, 0.16, minOther));
+
+        const inn = (id===5||id===6) ? smoothstep(.35,.85,uz)*smoothstep(-.88,-.28,uy)*(1-smoothstep(.76,1,uy)) : 0;
+        const L = b.fur * (0.68 + 0.56*h3) * (1 - 0.64*inn) * lenMul;
+
+        let flow = [0, -0.68, -0.73];
+        if(id===5||id===6) flow = norm3(mulM3V(b.restR, [0, 1, -0.15]));
+        else if(id===4) flow = [root[0]>0?0.55:-0.55, -0.35, -0.72];
+        else if(id===15) flow = n;
+        const dn = flow[0]*n[0]+flow[1]*n[1]+flow[2]*n[2];
+        const restAxis = norm3([n[0]*0.62+(flow[0]-n[0]*dn)*0.95, n[1]*0.62+(flow[1]-n[1]*dn)*0.95, n[2]*0.62+(flow[2]-n[2]*dn)*0.95]);
+
+        const densScale = Math.sqrt(38000 / targetSplats);
+        const rad = (0.0115 + 0.0055*h1) * densScale * (id===5||id===6 ? 0.72 : 1.0) * (id===4 ? 0.76 : 1.0);
+        const [b1, w1] = findSkinPair(id, root);
+        const piv1 = BONES[b1].piv;
+
+        sPos.push(root[0], root[1], root[2]); sNrm.push(n[0], n[1], n[2]);
+        sBone.push(id); sInn.push(inn); sTon.push(b.tone); sSd.push(h3);
+
+        for(let lobe=0; lobe<2; lobe++){
+          gRoot.push(root[0]-piv0[0], root[1]-piv0[1], root[2]-piv0[2], id);
+          gSkin.push(root[0]-piv1[0], root[1]-piv1[1], root[2]-piv1[2], b1 + w1);
+          gNrm.push(n[0], n[1], n[2], L);
+          gFlow.push(restAxis[0], restAxis[1], restAxis[2], rad);
+          gMeta.push(h3, lobe, inn, ao);
+        }
+      }
+      boneStrandEnd[id] = sBone.length;
+    }
+
+    numStrands = sBone.length;
+    stRestPos = new Float32Array(sPos); stRestNrm = new Float32Array(sNrm);
+    stBone = new Uint8Array(sBone); stInner = new Float32Array(sInn);
+    stTone = new Float32Array(sTon); stSeed = new Float32Array(sSd);
+
+    // 12 Symmetric Whiskers (6 left + 6 right × 4 Gaussian segments)
+    const mPiv = BONES[4].piv;
+    for(const side of [-1, 1]){
+      for(let i=0; i<6; i++){
+        const r0 = [side*(0.115+0.012*(i%2)), 0.845+0.014*i, 0.875-0.006*i];
+        const v  = norm3([side*(0.88+0.04*i), 0.14*(i-2.5), 0.30]);
+        const len = 0.21 + 0.025*i;
+        for(let j=0; j<4; j++){
+          const u0=j/4, u1=(j+1)/4;
+          const a=[r0[0]+v[0]*len*u0, r0[1]+v[1]*len*u0-0.048*u0*u0, r0[2]+v[2]*len*u0-0.015*u0*u0];
+          const b=[r0[0]+v[0]*len*u1, r0[1]+v[1]*len*u1-0.048*u1*u1, r0[2]+v[2]*len*u1-0.015*u1*u1];
+          const mx=(a[0]+b[0])*.5-mPiv[0], my=(a[1]+b[1])*.5-mPiv[1], mz=(a[2]+b[2])*.5-mPiv[2];
+          const dir = norm3([b[0]-a[0], b[1]-a[1], b[2]-a[2]]);
+          gRoot.push(mx, my, mz, 4); gSkin.push(mx, my, mz, 4.0);
+          gNrm.push(0, 1, 0, Math.hypot(b[0]-a[0], b[1]-a[1], b[2]-a[2])*0.36);
+          gFlow.push(dir[0], dir[1], dir[2], 0.0021*(1-0.14*j));
+          gMeta.push(0.5, 2.0, 0.0, 1.0);
+        }
+      }
+    }
+
+    numSplats = gRoot.length / 4;
+    stBaseNat = new Float32Array(numStrands*3);
+    stBaseCol = new Float32Array(numStrands*4);
+    stTipCol  = new Float32Array(numStrands*4);
+    stGroom   = new Float32Array(numStrands*4);
+    gpuBaseCol = new Float32Array(numSplats*4);
+    gpuTipCol  = new Float32Array(numSplats*4);
+    gpuGroom   = new Float32Array(numSplats*4);
+
+    g.bindVertexArray(splatVAO);
+    const statics = [new Float32Array(gRoot), new Float32Array(gSkin), new Float32Array(gNrm), new Float32Array(gFlow), new Float32Array(gMeta)];
+    for(let i=0;i<5;i++){
+      g.bindBuffer(g.ARRAY_BUFFER, sBufs[i]); g.bufferData(g.ARRAY_BUFFER, statics[i], g.STATIC_DRAW);
+      g.enableVertexAttribArray(i); g.vertexAttribPointer(i, 4, g.FLOAT, false, 0, 0); g.vertexAttribDivisor(i, 1);
+    }
+    [gpuBaseCol, gpuTipCol, gpuGroom].forEach((arr, idx) => {
+      g.bindBuffer(g.ARRAY_BUFFER, sBufs[5+idx]); g.bufferData(g.ARRAY_BUFFER, arr, g.DYNAMIC_DRAW);
+      g.enableVertexAttribArray(5+idx); g.vertexAttribPointer(5+idx, 4, g.FLOAT, false, 0, 0); g.vertexAttribDivisor(5+idx, 1);
+    });
+    g.bindVertexArray(null);
+    reprojectAllMVAndPresets(true);
+  }
+
+  function syncDynamicBuffers(){
+    for(let s=0; s<numStrands; s++){
+      const si=s*4, gi0=s*8, gi1=gi0+4;
+      for(let k=0;k<4;k++){
+        gpuBaseCol[gi0+k]=gpuBaseCol[gi1+k]=stBaseCol[si+k];
+        gpuTipCol[gi0+k]=gpuTipCol[gi1+k]=stTipCol[si+k];
+        gpuGroom[gi0+k]=gpuGroom[gi1+k]=stGroom[si+k];
+      }
+    }
+    g.bindBuffer(g.ARRAY_BUFFER, sBufs[5]); g.bufferSubData(g.ARRAY_BUFFER, 0, gpuBaseCol);
+    g.bindBuffer(g.ARRAY_BUFFER, sBufs[6]); g.bufferSubData(g.ARRAY_BUFFER, 0, gpuTipCol);
+    g.bindBuffer(g.ARRAY_BUFFER, sBufs[7]); g.bufferSubData(g.ARRAY_BUFFER, 0, gpuGroom);
+  }
+
+  function reprojectAllMVAndPresets(resetUserDye=false){
+    for(let s=0; s<numStrands; s++){
+      const p=[stRestPos[s*3],stRestPos[s*3+1],stRestPos[s*3+2]], n=[stRestNrm[s*3],stRestNrm[s*3+1],stRestNrm[s*3+2]];
+      const jx=(hash1(s*3.17)-0.5)*0.040, jy=(hash1(s*5.91)-0.5)*0.040;
+      const res = evalMVProjectedColor(p, n, stTone[s], stInner[s], stBone[s], jx, jy, state);
+      stBaseNat[s*3]=res.base[0]; stBaseNat[s*3+1]=res.base[1]; stBaseNat[s*3+2]=res.base[2];
+      if (resetUserDye || stBaseCol[s*4+3] < 0.01) {
+        stBaseCol[s*4]=res.base[0]; stBaseCol[s*4+1]=res.base[1]; stBaseCol[s*4+2]=res.base[2]; stBaseCol[s*4+3]=0;
+      }
+      if (resetUserDye) {
+        if (res.tip && res.tipA > 0) {
+          stTipCol[s*4]=res.tip[0]; stTipCol[s*4+1]=res.tip[1]; stTipCol[s*4+2]=res.tip[2]; stTipCol[s*4+3]=res.tipA;
+        } else { stTipCol[s*4]=stTipCol[s*4+1]=stTipCol[s*4+2]=stTipCol[s*4+3]=0; }
+      }
+    }
+    for(let v=0; v<coreVerts; v++){
+      if (coreType[v] !== 0) continue;
+      const p=[coreRestPos[v*3],coreRestPos[v*3+1],coreRestPos[v*3+2]], n=[coreRestNrm[v*3],coreRestNrm[v*3+1],coreRestNrm[v*3+2]];
+      const id = coreBoneId[v];
+      const res = evalMVProjectedColor(p, n, BONES[id].tone, coreInner[v], id, 0, 0, state);
+      coreColArr[v*4]=res.base[0]; coreColArr[v*4+1]=res.base[1]; coreColArr[v*4+2]=res.base[2];
+    }
+    g.bindBuffer(g.ARRAY_BUFFER, cBufs[3]); g.bufferSubData(g.ARRAY_BUFFER, 0, coreColArr);
+    syncDynamicBuffers();
+  }
+
+  /* ---------- 10-Step Instant Undo / Redo ---------- */
+  const MAX_UNDO = 10, hist = []; let hIdx = -1;
+  function updateUndoBtns(){
+    $('#btnUndo').disabled = $('#btnUndoM').disabled = hIdx <= 0;
+    $('#btnRedo').disabled = $('#btnRedoM').disabled = hIdx >= hist.length - 1;
+  }
+  function pushUndo(){
+    hist.length = hIdx + 1;
+    if (hist.length >= MAX_UNDO) hist.shift();
+    hist.push({ b:stBaseCol.slice(), t:stTipCol.slice(), g:stGroom.slice(), c:coreColArr.slice() });
+    hIdx = hist.length - 1; updateUndoBtns();
+  }
+  function applyUndo(idx){
+    const s = hist[idx];
+    stBaseCol.set(s.b); stTipCol.set(s.t); stGroom.set(s.g); coreColArr.set(s.c);
+    g.bindBuffer(g.ARRAY_BUFFER, cBufs[3]); g.bufferSubData(g.ARRAY_BUFFER, 0, coreColArr);
+    syncDynamicBuffers(); hIdx = idx; updateUndoBtns();
+  }
+
+  /* ---------- Render Targets (Shared Hardware Depth + MRT WBOIT) ---------- */
+  let coreTex, accumTex, tauTex, depthRB, coreFBO, splatFBO;
+  function makeTex(w, h){
+    const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, w, h, 0, g.RGBA, g.HALF_FLOAT, null);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    return t;
+  }
+  function allocateViewport(){
+    const rect = $('#stage').getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, state.dprCap);
+    c.width = Math.max(240, Math.round(rect.width * dpr));
+    c.height = Math.max(240, Math.round(rect.height * dpr));
+    if (coreFBO) {
+      g.deleteFramebuffer(coreFBO); g.deleteFramebuffer(splatFBO);
+      g.deleteTexture(coreTex); g.deleteTexture(accumTex); g.deleteTexture(tauTex); g.deleteRenderbuffer(depthRB);
+    }
+    coreTex = makeTex(c.width, c.height); accumTex = makeTex(c.width, c.height); tauTex = makeTex(c.width, c.height);
+    depthRB = g.createRenderbuffer(); g.bindRenderbuffer(g.RENDERBUFFER, depthRB);
+    g.renderbufferStorage(g.RENDERBUFFER, g.DEPTH_COMPONENT24, c.width, c.height);
+
+    coreFBO = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, coreFBO);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, coreTex, 0);
+    g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, depthRB);
+
+    splatFBO = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, splatFBO);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, accumTex, 0);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT1, g.TEXTURE_2D, tauTex, 0);
+    g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, depthRB);
+    g.drawBuffers([g.COLOR_ATTACHMENT0, g.COLOR_ATTACHMENT1]);
+    if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) throw Error('MRT FBO incomplete');
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    updateCursorSize();
+  }
+
+  /* ---------- 4D Articulated Skeleton, 8 Actions & Carrot Treat Behavior ---------- */
+  const bonePos = new Float32Array(NBONES * 4), boneRot = new Float32Array(NBONES * 9);
+  const boneMats = Array.from({length:NBONES}, () => new Float32Array(9));
+  const localAngles = Array.from({length:NBONES}, () => [0,0,0]);
+  let lastViewMat = new Float32Array(16), lastProjMat = new Float32Array(16), lastVP = new Float32Array(16);
+
+  function update4D(dt, t){
+    if (state.autoSpin) cam.yaw += dt * 0.48;
+
+    let ix = joy.dx, iz = -joy.dy;
+    if (keys['KeyA'] || keys['ArrowLeft'])  ix -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+    if (keys['KeyW'] || keys['ArrowUp'])    iz += 1;
+    if (keys['KeyS'] || keys['ArrowDown'])  iz -= 1;
+
+    let wantSpeed = 0, wantYaw = bunny.yaw;
+    const manualLen = Math.hypot(ix, iz);
+    if (manualLen > 0.08) {
+      bunny.hasTreat = false; bunny.munchTimer = 0;
+      const cfX = -Math.sin(cam.yaw), cfZ = -Math.cos(cam.yaw), crX = Math.cos(cam.yaw), crZ = -Math.sin(cam.yaw);
+      wantYaw = Math.atan2(crX*ix + cfX*iz, crZ*ix + cfZ*iz);
+      wantSpeed = Math.min(1.65, manualLen * 1.45 * ((keys['ShiftLeft']||keys['ShiftRight']) ? 1.55 : 1.0));
+    } else if (bunny.hasTreat) {
+      bunny.treatAge += dt;
+      const dx = bunny.targetX - bunny.x, dz = bunny.targetZ - bunny.z, dist = Math.hypot(dx, dz);
+      if (dist > 0.36) {
+        wantYaw = Math.atan2(dx, dz);
+        wantSpeed = Math.min(1.55, 0.55 + dist * 0.68);
+      } else {
+        wantYaw = Math.atan2(dx, dz);
+        bunny.munchTimer += dt;
+        if (bunny.munchTimer > 1.15) {
+          bunny.hasTreat = false; bunny.munchTimer = 0; bunny.celebrateTimer = 1.05;
+          toast('Yum! Happy Binky!');
+        }
+      }
+    }
+    if (bunny.celebrateTimer > 0) bunny.celebrateTimer = Math.max(0, bunny.celebrateTimer - dt);
+
+    if (wantSpeed > 0.05 || bunny.munchTimer > 0) {
+      let diff = ((wantYaw - bunny.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      bunny.yaw += diff * Math.min(1, dt * 8.5);
+    }
+    bunny.speed += (wantSpeed - bunny.speed) * Math.min(1, dt * 7.2);
+    if (bunny.speed > 0.02) {
+      bunny.x += Math.sin(bunny.yaw) * bunny.speed * dt * 1.15;
+      bunny.z += Math.cos(bunny.yaw) * bunny.speed * dt * 1.15;
+      const r = Math.hypot(bunny.x, bunny.z);
+      if (r > 3.8) { bunny.x *= 3.8/r; bunny.z *= 3.8/r; bunny.hasTreat = false; }
+    }
+
+    // Active 4D Action cross-fade
+    let effAct = state.action;
+    if (bunny.celebrateTimer > 0) effAct = 'binky';
+    else if (bunny.munchTimer > 0) effAct = 'sniff';
+    else if (bunny.speed > 0.85) effAct = 'hop';
+    else if (bunny.speed > 0.12) effAct = 'walk';
+    for (const k in actW) actW[k] += ((k === effAct ? 1 : 0) - actW[k]) * Math.min(1, dt * 6.8);
+
+    // Blinking & sleepy eyes
+    bunny.blinkT -= dt;
+    if (bunny.blinkT <= 0) bunny.blinkT = 2.4 + Math.random() * 2.8;
+    bunny.blink = Math.max(bunny.blinkT < 0.14 ? Math.sin((bunny.blinkT/0.14)*Math.PI) : 0, actW.sleep * 0.96);
+
+    // Phase advance
+    const rate = effAct==='binky' ? 5.2 : (effAct==='hop' ? 5.8 : (effAct==='walk' ? 6.4 : (effAct==='wash' ? 6.2 : 2.2)));
+    bunny.phase += dt * rate;
+    const ph = bunny.phase;
+    for (let i=0; i<NBONES; i++) { localAngles[i][0]=0; localAngles[i][1]=0; localAngles[i][2]=0; }
+
+    // Vertical hop / Binky parabola + secondary ear spring physics
+    const hopSin = Math.max(0, Math.sin(ph));
+    const hopArc = Math.pow(hopSin, 0.78) * 0.44 * actW.hop;
+    const binkyArc = Math.pow(hopSin, 0.72) * 0.66 * actW.binky;
+    const prevY = bunny.y;
+    bunny.y = hopArc + binkyArc + Math.abs(Math.sin(ph))*0.045*actW.walk - 0.095*actW.sleep + 0.06*(actW.sit + actW.wash*0.65);
+    const vy = (bunny.y - prevY) / Math.max(dt, 0.004);
+    bunny.earLagV += ((-vy * 0.14 - bunny.earLagX) * 44 - bunny.earLagV * 6.8) * dt;
+    bunny.earLagX = Math.max(-0.68, Math.min(0.68, bunny.earLagX + bunny.earLagV * dt));
+
+    // Joyful mid-air twist during Binky!
+    const binkySpin = hopSin * Math.sin(ph * 2.0) * 0.78 * actW.binky;
+    const binkyRoll = hopSin * Math.cos(ph * 2.0) * 0.38 * actW.binky;
+    const breathe = Math.sin(t * (2.1 - 0.8*actW.sleep)) * (0.035 + 0.015*actW.sleep);
+
+    // Root / Pelvis
+    localAngles[0][0] = -0.78*actW.sit - 0.56*actW.wash + 0.20*actW.sniff + 0.12*actW.sleep
+                      + (-0.34*Math.cos(ph))*actW.hop + (-0.42*Math.cos(ph))*actW.binky + 0.06*Math.sin(ph*2)*actW.walk;
+    localAngles[0][2] = 0.05*Math.sin(ph)*actW.walk + binkyRoll;
+
+    // Chest
+    localAngles[2][0] = breathe + 0.18*actW.sniff - 0.16*actW.sit - 0.10*actW.wash + 0.15*Math.sin(ph)*(actW.hop + actW.binky);
+
+    // Head (curious scan, face-wash dip & tilt, Binky head shake!)
+    localAngles[3][0] = 0.62*actW.sit + 0.58*actW.wash + 0.38*actW.sniff + 0.18*actW.sleep + 0.18*Math.cos(ph)*(actW.hop+actW.binky) + 0.04*Math.sin(t*1.4)*actW.idle;
+    localAngles[3][1] = 0.28*Math.sin(t*0.9)*(actW.idle*0.65 + actW.sit*1.15) + 0.16*Math.sin(t*3.8)*actW.sniff + 0.22*Math.sin(ph*0.5)*actW.wash - binkySpin*0.45;
+    localAngles[3][2] = 0.12*Math.sin(t*0.65)*actW.idle + 0.22*Math.sin(ph*0.5)*actW.wash - binkyRoll*0.8;
+
+    // Muzzle / Nose wiggle
+    localAngles[4][0] = Math.sin(t * (actW.sniff > 0.3 ? 18 : 7.5)) * (0.025 + 0.065*actW.sniff) * (1 - actW.sleep);
+
+    // Ears: Upright <-> Lop Breed Morph + Spring Flop + Independent Twitches!
+    const lop = state.lop;
+    const twitchL = Math.pow(Math.max(0, Math.sin(t * 1.9)), 14) * 0.22;
+    const twitchR = Math.pow(Math.max(0, Math.sin(t * 1.45 + 2.1)), 16) * 0.20;
+    const earFlopX = bunny.earLagX * (1.0 - lop * 0.45);
+    const earFlopZ = -bunny.earLagX * (0.25 + lop * 1.05); // Lop ears wing outward & bounce on jumps!
+    localAngles[5][0] = -0.75*actW.sleep + 0.28*actW.sniff - 0.18*actW.sit + 0.24*lop + earFlopX + twitchL;
+    localAngles[6][0] = -0.75*actW.sleep + 0.28*actW.sniff - 0.18*actW.sit + 0.24*lop + earFlopX - twitchR;
+    localAngles[5][2] = -2.18*lop - 0.18*actW.sleep + 0.10*Math.sin(t*1.1)*actW.idle + earFlopZ + twitchL*0.4;
+    localAngles[6][2] =  2.18*lop + 0.18*actW.sleep - 0.10*Math.sin(t*1.1)*actW.idle - earFlopZ - twitchR*0.4;
+
+    // Hind Thighs & Feet (big Binky sideways kick!)
+    const hKick = Math.sin(ph - 0.4) * (0.72*actW.hop + 1.05*actW.binky);
+    const wH = Math.sin(ph) * 0.44 * actW.walk;
+    localAngles[7][0]  =  hKick + wH + 0.68*actW.sit + 0.48*actW.wash + 0.22*actW.sleep;
+    localAngles[9][0]  =  hKick - wH + 0.68*actW.sit + 0.48*actW.wash + 0.22*actW.sleep;
+    localAngles[7][2]  =  0.42 * hopSin * actW.binky;
+    localAngles[9][2]  = -0.42 * hopSin * actW.binky;
+    localAngles[8][0]  = -hKick*0.55 - wH*0.5 + 0.12*(actW.sit + actW.wash);
+    localAngles[10][0] = -hKick*0.55 + wH*0.5 + 0.12*(actW.sit + actW.wash);
+
+    // Front Legs & Paws (Face-Washing wipes both paws up to cheeks & rubs rhythmically!)
+    const fHop = -Math.sin(ph + 0.6) * (0.68*actW.hop + 0.85*actW.binky);
+    const wF = Math.sin(ph + Math.PI*0.5) * 0.52 * actW.walk;
+    const washSwipe = Math.sin(ph) * 0.34;
+    localAngles[11][0] = fHop - wF + 0.72*actW.sit + Math.sin(t*7.5)*0.18*actW.sit + (1.58 + washSwipe)*actW.wash + 0.55*actW.sleep;
+    localAngles[13][0] = fHop + wF + 0.72*actW.sit - Math.sin(t*7.5)*0.18*actW.sit + (1.58 - washSwipe)*actW.wash + 0.55*actW.sleep;
+    localAngles[11][2] = -0.34 * actW.wash;
+    localAngles[13][2] =  0.34 * actW.wash;
+    localAngles[12][0] = -fHop*0.45 + 0.45*actW.sit + (0.65 + washSwipe*0.6)*actW.wash + 0.35*actW.sleep;
+    localAngles[14][0] = -fHop*0.45 + 0.45*actW.sit + (0.65 - washSwipe*0.6)*actW.wash + 0.35*actW.sleep;
+
+    // Fluffy Cottontail
+    localAngles[15][0] = -0.38*Math.sin(ph)*(actW.hop + actW.binky*1.3) + 0.12*Math.sin(t*6.5)*actW.sniff + 0.16*actW.sit;
+    localAngles[15][1] =  0.22*Math.sin(ph*2)*actW.walk + 0.35*Math.sin(ph*3)*actW.binky;
+
+    // Forward Kinematics
+    const rootR = eulerMat3(localAngles[0][0], bunny.yaw + binkySpin, localAngles[0][2]);
+    boneMats[0].set(rootR);
+    bonePos[0]=bunny.x+BONES[0].piv[0]; bonePos[1]=bunny.y+BONES[0].piv[1]; bonePos[2]=bunny.z+BONES[0].piv[2]; bonePos[3]=1;
+    boneRot.set(rootR, 0);
+
+    for(let i=1; i<NBONES; i++){
+      const b=BONES[i], p=b.par;
+      const wOff = mulM3V(boneMats[p], [b.piv[0]-BONES[p].piv[0], b.piv[1]-BONES[p].piv[1], b.piv[2]-BONES[p].piv[2]]);
+      bonePos[i*4]=bonePos[p*4]+wOff[0]; bonePos[i*4+1]=bonePos[p*4+1]+wOff[1]; bonePos[i*4+2]=bonePos[p*4+2]+wOff[2]; bonePos[i*4+3]=1;
+      const wr = mulM3(boneMats[p], eulerMat3(localAngles[i][0], localAngles[i][1], localAngles[i][2]));
+      boneMats[i].set(wr); boneRot.set(wr, i*9);
+    }
+
+    cam.tx += (bunny.x - cam.tx) * Math.min(1, dt * 5.0);
+    cam.tz += (bunny.z - cam.tz) * Math.min(1, dt * 5.0);
+    cam.ty += ((0.66 + (actW.sit+actW.wash*0.7)*0.14 - actW.sleep*0.12 + bunny.y*0.35) - cam.ty) * Math.min(1, dt * 5.0);
+  }
+
+  /* ---------- ~5× Faster Bone-Culled 3D Brush Painting & 3D Grooming ---------- */
+  function apply3DBrush(ndcX, ndcY, dNdcX, dNdcY, isTap){
+    const tool = state.tool;
+    const radNdc = state.size * (c.height / Math.min(c.width, c.height)) * 1.15;
+    const radSq = radNdc * radNdc, asp = c.width / c.height, vp = lastVP;
+
+    // 1. Fast 16-bone bounding-sphere screen cull (skips ~75-85% of strands immediately!)
+    const activeBones = [];
+    for(let b=0; b<NBONES; b++){
+      const piv = BONES[b].piv, c0 = BONES[b].c;
+      const off = mulM3V(boneMats[b], [c0[0]-piv[0], c0[1]-piv[1], c0[2]-piv[2]]);
+      const wx = bonePos[b*4]+off[0], wy = bonePos[b*4+1]+off[1], wz = bonePos[b*4+2]+off[2];
+      const cw = vp[3]*wx + vp[7]*wy + vp[11]*wz + vp[15];
+      if(cw <= 0.1) continue;
+      const sx = (vp[0]*wx+vp[4]*wy+vp[8]*wz+vp[12])/cw, sy = (vp[1]*wx+vp[5]*wy+vp[9]*wz+vp[13])/cw;
+      const bRadNdc = (BONES[b].maxR * lastProjMat[5]) / cw + radNdc * 1.25;
+      if(Math.hypot((sx - ndcX)*asp, sy - ndcY) <= bRadNdc) activeBones.push(b);
+    }
+    if (!activeBones.length) return false;
+
+    // 2. Gather strands ONLY from overlapping bones
+    let minZ = 1e9;
+    const hits = [];
+    for(const b of activeBones){
+      const piv = BONES[b].piv, rOff = b*9, pOff = b*4;
+      const s0 = boneStrandStart[b], s1 = boneStrandEnd[b];
+      for(let s=s0; s<s1; s++){
+        const lx=stRestPos[s*3]-piv[0], ly=stRestPos[s*3+1]-piv[1], lz=stRestPos[s*3+2]-piv[2];
+        const wx=bonePos[pOff]+boneRot[rOff]*lx+boneRot[rOff+3]*ly+boneRot[rOff+6]*lz;
+        const wy=bonePos[pOff+1]+boneRot[rOff+1]*lx+boneRot[rOff+4]*ly+boneRot[rOff+7]*lz;
+        const wz=bonePos[pOff+2]+boneRot[rOff+2]*lx+boneRot[rOff+5]*ly+boneRot[rOff+8]*lz;
+        const cw = vp[3]*wx+vp[7]*wy+vp[11]*wz+vp[15];
+        if (cw <= 0.1) continue;
+        const sx = (vp[0]*wx+vp[4]*wy+vp[8]*wz+vp[12])/cw, sy = (vp[1]*wx+vp[5]*wy+vp[9]*wz+vp[13])/cw;
+        const dx = (sx - ndcX)*asp, dy = sy - ndcY, d2 = dx*dx + dy*dy;
+        if (d2 < radSq * 1.45) { if (cw < minZ) minZ = cw; hits.push(s, d2, cw); }
+      }
+    }
+    if (!hits.length) return false;
+
+    const camRt = [lastViewMat[0], lastViewMat[4], lastViewMat[8]];
+    const camUp = [lastViewMat[1], lastViewMat[5], lastViewMat[9]];
+    const spd = Math.hypot(dNdcX, dNdcY);
+    const gDirW = spd > 1e-4 ? norm3([camRt[0]*dNdcX+camUp[0]*dNdcY, camRt[1]*dNdcX+camUp[1]*dNdcY, camRt[2]*dNdcX+camUp[2]*dNdcY]) : [0,0,0];
+
+    let avgBR=0,avgBG=0,avgBB=0,avgTR=0,avgTG=0,avgTB=0,avgTA=0,bCnt=0,tCnt=0;
+    if (tool === 'blend') {
+      for(let i=0;i<hits.length;i+=3){
+        const s=hits[i], cw=hits[i+2]; if(cw > minZ+0.56) continue;
+        avgBR+=stBaseCol[s*4]; avgBG+=stBaseCol[s*4+1]; avgBB+=stBaseCol[s*4+2]; bCnt++;
+        if(stTipCol[s*4+3]>0.02){ avgTR+=stTipCol[s*4]; avgTG+=stTipCol[s*4+1]; avgTB+=stTipCol[s*4+2]; avgTA+=stTipCol[s*4+3]; tCnt++; }
+      }
+      if(bCnt>0){ avgBR/=bCnt; avgBG/=bCnt; avgBB/=bCnt; }
+      if(tCnt>0){ avgTR/=tCnt; avgTG/=tCnt; avgTB/=tCnt; avgTA/=bCnt; }
+    }
+
+    const innerR = 0.56*(1-state.feather), flow = state.flow*(isTap ? 0.72 : 0.40);
+    let mod = false;
+    for(let i=0;i<hits.length;i+=3){
+      const s=hits[i], d2=hits[i+1], cw=hits[i+2];
+      if (cw > minZ + 0.56) continue;
+      const jitNd = Math.sqrt(d2)/radNdc + (stSeed[s]-0.5)*0.24;
+      const fall = 1 - smoothstep(innerR, 1.0+0.25*state.feather, jitNd);
+      if (fall <= 0.005) continue;
+      const w = Math.min(1, fall * flow), si = s*4;
+      mod = true;
+
+      if (tool === 'dye') {
+        const m = mixOk(stBaseCol[si],stBaseCol[si+1],stBaseCol[si+2], curLin[0],curLin[1],curLin[2], w);
+        stBaseCol[si]=m[0]; stBaseCol[si+1]=m[1]; stBaseCol[si+2]=m[2]; stBaseCol[si+3]=Math.min(1, stBaseCol[si+3]+w);
+        if (stTipCol[si+3] > 0) stTipCol[si+3] *= (1 - w*0.55);
+      } else if (tool === 'frost') {
+        const pa = stTipCol[si+3], na = Math.min(1, pa + w*(1-pa));
+        const m = pa > 0.01 ? mixOk(stTipCol[si],stTipCol[si+1],stTipCol[si+2], curLin[0],curLin[1],curLin[2], w/Math.max(na,1e-4)) : curLin;
+        stTipCol[si]=m[0]; stTipCol[si+1]=m[1]; stTipCol[si+2]=m[2]; stTipCol[si+3]=na;
+      } else if (tool === 'blend' && bCnt > 0) {
+        const m = mixOk(stBaseCol[si],stBaseCol[si+1],stBaseCol[si+2], avgBR,avgBG,avgBB, w*0.65);
+        stBaseCol[si]=m[0]; stBaseCol[si+1]=m[1]; stBaseCol[si+2]=m[2];
+        if (tCnt > 0) {
+          const mt = stTipCol[si+3]>0.02 ? mixOk(stTipCol[si],stTipCol[si+1],stTipCol[si+2], avgTR,avgTG,avgTB, w*0.55) : [avgTR,avgTG,avgTB];
+          stTipCol[si]=mt[0]; stTipCol[si+1]=mt[1]; stTipCol[si+2]=mt[2]; stTipCol[si+3]=stTipCol[si+3]*(1-w*0.5)+avgTA*(w*0.5);
+        }
+      } else if (tool === 'erase') {
+        const m = mixOk(stBaseCol[si],stBaseCol[si+1],stBaseCol[si+2], stBaseNat[s*3],stBaseNat[s*3+1],stBaseNat[s*3+2], w);
+        stBaseCol[si]=m[0]; stBaseCol[si+1]=m[1]; stBaseCol[si+2]=m[2]; stBaseCol[si+3]*=(1-w); stTipCol[si+3]*=(1-w);
+      }
+
+      if ((tool === 'groom' || (state.combPaint && tool !== 'erase')) && spd > 1e-4) {
+        const locDir = mulM3TV(boneMats[stBone[s]], gDirW);
+        const gw = fall * (tool === 'groom' ? 0.55 : 0.28);
+        stGroom[si]=stGroom[si]*(1-gw)+locDir[0]*gw; stGroom[si+1]=stGroom[si+1]*(1-gw)+locDir[1]*gw;
+        stGroom[si+2]=stGroom[si+2]*(1-gw)+locDir[2]*gw; stGroom[si+3]=Math.min(1, stGroom[si+3]+gw*0.85);
+      }
+    }
+
+    if (mod && (tool === 'dye' || tool === 'erase' || tool === 'blend')) {
+      const boneSet = new Set(activeBones);
+      for(let v=0; v<coreVerts; v++){
+        if (coreType[v] !== 0 || !boneSet.has(coreBoneId[v])) continue;
+        const b=coreBoneId[v], piv=BONES[b].piv, rOff=b*9, pOff=b*4;
+        const lx=coreRestPos[v*3]-piv[0], ly=coreRestPos[v*3+1]-piv[1], lz=coreRestPos[v*3+2]-piv[2];
+        const wx=bonePos[pOff]+boneRot[rOff]*lx+boneRot[rOff+3]*ly+boneRot[rOff+6]*lz;
+        const wy=bonePos[pOff+1]+boneRot[rOff+1]*lx+boneRot[rOff+4]*ly+boneRot[rOff+7]*lz;
+        const wz=bonePos[pOff+2]+boneRot[rOff+2]*lx+boneRot[rOff+5]*ly+boneRot[rOff+8]*lz;
+        const cw = vp[3]*wx+vp[7]*wy+vp[11]*wz+vp[15];
+        if (cw <= 0.1 || cw > minZ+0.55) continue;
+        const sx=(vp[0]*wx+vp[4]*wy+vp[8]*wz+vp[12])/cw, sy=(vp[1]*wx+vp[5]*wy+vp[9]*wz+vp[13])/cw;
+        const d2 = ((sx-ndcX)*asp)**2 + (sy-ndcY)**2; if (d2 > radSq) continue;
+        const w = (1 - smoothstep(0.2, 1.0, Math.sqrt(d2)/radNdc)) * flow * 0.82;
+        if (tool === 'dye') {
+          const m = mixOk(coreColArr[v*4],coreColArr[v*4+1],coreColArr[v*4+2], curLin[0],curLin[1],curLin[2], w);
+          coreColArr[v*4]=m[0]; coreColArr[v*4+1]=m[1]; coreColArr[v*4+2]=m[2];
+        } else if (tool === 'blend' && bCnt > 0) {
+          const m = mixOk(coreColArr[v*4],coreColArr[v*4+1],coreColArr[v*4+2], avgBR,avgBG,avgBB, w*0.6);
+          coreColArr[v*4]=m[0]; coreColArr[v*4+1]=m[1]; coreColArr[v*4+2]=m[2];
+        } else if (tool === 'erase') {
+          const nat = evalMVProjectedColor([coreRestPos[v*3],coreRestPos[v*3+1],coreRestPos[v*3+2]], [coreRestNrm[v*3],coreRestNrm[v*3+1],coreRestNrm[v*3+2]], BONES[b].tone, coreInner[v], b, 0, 0, state).base;
+          const m = mixOk(coreColArr[v*4],coreColArr[v*4+1],coreColArr[v*4+2], nat[0],nat[1],nat[2], w);
+          coreColArr[v*4]=m[0]; coreColArr[v*4+1]=m[1]; coreColArr[v*4+2]=m[2];
+        }
+      }
+      g.bindBuffer(g.ARRAY_BUFFER, cBufs[3]); g.bufferSubData(g.ARRAY_BUFFER, 0, coreColArr);
+    }
+    if (mod) syncDynamicBuffers();
+    return mod;
+  }
+
+  /* ---------- Exact Unified Floor-Tap Raycast (Toss Carrot Treat!) ---------- */
+  function tryTapFloor(clientX, clientY){
+    const r = c.getBoundingClientRect();
+    const nx = ((clientX - r.left) / r.width) * 2 - 1;
+    const ny = 1 - ((clientY - r.top) / r.height) * 2;
+    const { asp, tanH, eye, fw, rt, up } = getCamFrame();
+    const rd = norm3([fw[0]+rt[0]*nx*asp*tanH+up[0]*ny*tanH, fw[1]+rt[1]*nx*asp*tanH+up[1]*ny*tanH, fw[2]+rt[2]*nx*asp*tanH+up[2]*ny*tanH]);
+    if (rd[1] >= -0.02) return;
+    const t = -eye[1] / rd[1];
+    if (t > 0.2 && t < 16) {
+      let tx = eye[0] + rd[0]*t, tz = eye[2] + rd[2]*t;
+      const rad = Math.hypot(tx, tz);
+      if (rad > 3.6) { tx *= 3.6/rad; tz *= 3.6/rad; }
+      bunny.targetX = tx; bunny.targetZ = tz; bunny.hasTreat = true; bunny.treatAge = 0; bunny.munchTimer = 0; bunny.celebrateTimer = 0;
+    }
+  }
+
+  /* ---------- Render Frame ---------- */
+  const emptyVAO = g.createVertexArray();
+  function renderFrame(t){
+    const { asp, fov, tanH, eye, fw, rt, up } = getCamFrame();
+    lastViewMat = lookAtM4(eye, [cam.tx, cam.ty, cam.tz]);
+    lastProjMat = perspM4(fov, asp, 0.12, 60.0);
+    lastVP = mulM4(lastProjMat, lastViewMat);
+
+    const m = MOODS[state.mood], ca = Math.cos(state.lightAngle), sa = Math.sin(state.lightAngle);
+    const kx=-0.55*ca+0.65*sa, ky=0.85, kz=0.55*sa+0.65*ca, kl=Math.hypot(kx,ky,kz);
+    const fx= 0.80*ca-0.65*sa, fy=0.35, fz=-0.80*sa-0.65*ca, fl=Math.hypot(fx,fy,fz);
+
+    g.viewport(0, 0, c.width, c.height);
+
+    // PASS 1: Backdrop + Floor + Carrot Treat + Solid 2-Bone Skinned Core
+    g.bindFramebuffer(g.FRAMEBUFFER, coreFBO);
+    g.depthMask(true); g.clearDepth(1.0); g.clear(g.DEPTH_BUFFER_BIT);
+    g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.depthMask(false);
+
+    g.bindVertexArray(emptyVAO);
+    g.useProgram(bgProg.p);
+    g.uniform2f(bgProg.u.uRes, c.width, c.height);
+    g.uniform3fv(bgProg.u.uCamPos, eye); g.uniform3fv(bgProg.u.uCamFw, fw);
+    g.uniform3fv(bgProg.u.uCamRt, rt); g.uniform3fv(bgProg.u.uCamUp, up);
+    g.uniform1f(bgProg.u.uTanHalfFov, tanH);
+    g.uniform3fv(bgProg.u.uBgBot, m.bgBot); g.uniform3fv(bgProg.u.uBgTop, m.bgTop); g.uniform3fv(bgProg.u.uFloorCol, m.flr);
+    g.uniform3f(bgProg.u.uKeyDir, kx/kl, ky/kl, kz/kl);
+    g.uniform3f(bgProg.u.uBunnyPos, bunny.x, bunny.y, bunny.z);
+    g.uniform4f(bgProg.u.uTarget, bunny.targetX, bunny.targetZ, bunny.treatAge, bunny.hasTreat ? 1.0 : 0.0);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+
+    g.enable(g.DEPTH_TEST); g.depthMask(true); g.enable(g.CULL_FACE); g.cullFace(g.BACK);
+    g.bindVertexArray(coreVAO);
+    g.useProgram(coreProg.p);
+    g.uniformMatrix4fv(coreProg.u.uViewProj, false, lastVP);
+    g.uniform4fv(coreProg.u.uBonePos, bonePos); g.uniformMatrix3fv(coreProg.u.uBoneRot, false, boneRot);
+    g.uniform3fv(coreProg.u.uCamPos, eye); g.uniform1f(coreProg.u.uBlink, bunny.blink);
+    g.uniform3f(coreProg.u.uKeyDir, kx/kl, ky/kl, kz/kl); g.uniform3f(coreProg.u.uFillDir, fx/fl, fy/fl, fz/fl);
+    g.uniform3fv(coreProg.u.uKeyCol, m.key); g.uniform3fv(coreProg.u.uFillCol, m.fill);
+    g.uniform3fv(coreProg.u.uAmbCol, m.amb); g.uniform3fv(coreProg.u.uRimCol, m.rim);
+    g.uniform3fv(coreProg.u.uFloorCol, m.flr);
+    g.drawElements(g.TRIANGLES, coreVertCount, g.UNSIGNED_INT, 0);
+
+    // PASS 2: ALL 2-Bone Skinned Instanced 4D Gaussian Fur Splats (Shared Depth + Additive WBOIT)
+    g.bindFramebuffer(g.FRAMEBUFFER, splatFBO);
+    g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
+    g.disable(g.CULL_FACE); g.depthMask(false); g.enable(g.DEPTH_TEST);
+    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE);
+
+    g.bindVertexArray(splatVAO);
+    g.useProgram(splatProg.p);
+    g.uniformMatrix4fv(splatProg.u.uViewMat, false, lastViewMat);
+    g.uniformMatrix4fv(splatProg.u.uProjMat, false, lastProjMat);
+    g.uniform2f(splatProg.u.uRes, c.width, c.height);
+    g.uniform1f(splatProg.u.uTime, t); g.uniform1f(splatProg.u.uWindAmt, state.wind ? 1.0 : 0.0);
+    g.uniform1f(splatProg.u.uFurScale, state.fluff);
+    g.uniform3fv(splatProg.u.uCamPos, eye);
+    g.uniform3f(splatProg.u.uKeyDir, kx/kl, ky/kl, kz/kl); g.uniform3f(splatProg.u.uFillDir, fx/fl, fy/fl, fz/fl);
+    g.uniform3fv(splatProg.u.uKeyCol, m.key); g.uniform3fv(splatProg.u.uFillCol, m.fill);
+    g.uniform3fv(splatProg.u.uAmbCol, m.amb); g.uniform3fv(splatProg.u.uRimCol, m.rim);
+    g.uniform3fv(splatProg.u.uFloorCol, m.flr);
+    g.uniform4fv(splatProg.u.uBonePos, bonePos); g.uniformMatrix3fv(splatProg.u.uBoneRot, false, boneRot);
+    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, numSplats);
+
+    // PASS 3: Composite Core + WBOIT Fur + PBR Neutral Tone Mapping
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.disable(g.DEPTH_TEST); g.disable(g.BLEND);
+    g.bindVertexArray(emptyVAO);
+    g.useProgram(compProg.p);
+    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, coreTex);  g.uniform1i(compProg.u.uCore, 0);
+    g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, accumTex); g.uniform1i(compProg.u.uAccum, 1);
+    g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, tauTex);   g.uniform1i(compProg.u.uTau, 2);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+
+  /* ---------- Multi-View Pack Loader + User Upload ---------- */
+  function updateMVBadge(){
+    $('#mvCount').textContent = ((mvImages.front?1:0)+(mvImages.side?1:0)+(mvImages.back?1:0)) + '/3 Views';
+  }
+  function loadMVSlot(slot, src, isBlob=false){
+    return new Promise(resolve => {
+      const img = new Image();
+      if (!isBlob) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          extractMV(img, slot);
+          const cap = slot[0].toUpperCase() + slot.slice(1);
+          const el = $('#img' + cap); el.src = src; el.style.display = 'block';
+          $('#ph' + cap).style.display = 'none';
+          updateMVBadge(); resolve(true);
+        } catch (err) { resolve(false); }
+      };
+      img.onerror = () => resolve(false);
+      img.src = src;
+    });
+  }
+  async function loadPack(packIdx){
+    state.pack = packIdx;
+    const pk = ONLINE_PACKS[packIdx];
+    document.querySelectorAll('.pkbtn').forEach(b => b.classList.toggle('active', +b.dataset.pack === packIdx));
+    // Morph breed anatomy smoothly to match selected 2D MV bunny!
+    state.lop = pk.lop; $('#sLop').value = pk.lop; $('#vLop').textContent = Math.round(pk.lop*100) + '%';
+    state.fluff = pk.fluff; $('#sFluff').value = pk.fluff; $('#vFluff').textContent = Math.round(pk.fluff*100) + '%';
+    $('#mvStatus').textContent = `Loading ${pk.name} 2D Front/Side/Back photos…`;
+    const [okF, okS, okB] = await Promise.all([
+      loadMVSlot('front', pk.front), loadMVSlot('side', pk.side), loadMVSlot('back', pk.back)
+    ]);
+    const okN = (okF?1:0)+(okS?1:0)+(okB?1:0);
+    if (okN > 0) {
+      state.preset = 0;
+      document.querySelectorAll('.pbtn').forEach(b => b.classList.toggle('active', +b.dataset.id === 0));
+      reprojectAllMVAndPresets(true); pushUndo();
+      $('#mvStatus').textContent = `${pk.name}: lifted ${okN}/3 real 2D views + agouti fur detail onto 4D! Tap any tile to upload your own.`;
+      toast(`${pk.name} (${okN}/3 2D→4D)`);
+    } else {
+      $('#mvStatus').textContent = 'Offline or blocked by network — tap any tile above to upload your own 2D Front/Side/Back bunny photos.';
+    }
+  }
+
+  for (const [slot, inpId] of [['front','#upFront'], ['side','#upSide'], ['back','#upBack']]) {
+    $(inpId).onchange = async e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      const ok = await loadMVSlot(slot, URL.createObjectURL(f), true);
+      if (ok) {
+        state.preset = 0;
+        document.querySelectorAll('.pbtn').forEach(b => b.classList.toggle('active', +b.dataset.id === 0));
+        reprojectAllMVAndPresets(true); pushUndo();
+        $('#mvStatus').textContent = `Auto-cropped & projected your custom 2D ${slot} view onto 4D fur!`;
+        toast('Custom 2D ' + slot + ' lifted!');
+      }
+    };
+  }
+
+  /* ---------- Pointer, 360° Orbit, Pinch-Zoom, Treat Tap & Interpolated 3D Painting ---------- */
+  const pointers = new Map();
+  let dragMode = null, lastX = 0, lastY = 0, movedPx = 0, strokeDirty = false, pinch = null, hintHidden = false, previewT = null;
+
+  function updateCursorSize(){
+    const r = c.getBoundingClientRect(); if (!r.height) return;
+    const d = Math.max(14, Math.round(state.size * Math.min(r.width, r.height) * 1.15));
+    cursorEl.style.width = d + 'px'; cursorEl.style.height = d + 'px';
+  }
+  function updateCursorStyle(){
+    const t = state.tool;
+    c.classList.toggle('painting', t !== 'play');
+    ringInner.style.borderStyle = (t === 'blend') ? 'dashed' : 'solid';
+    ringInner.style.borderColor = (t === 'dye' || t === 'frost') ? state.color : (t === 'groom' ? 'rgba(240,215,180,.8)' : 'rgba(255,255,255,.45)');
+  }
+  function closeMobileSheet(){
+    if (isMob() && !panelEl.classList.contains('collapsed')) {
+      panelEl.classList.add('collapsed'); $('#btnSheetMob').classList.remove('active'); syncBars();
+    }
+  }
+  function syncBars(){
+    const playing = state.tool === 'play';
+    const sheetClosed = panelEl.classList.contains('collapsed') || !isMob();
+    $('#actionBar').classList.toggle('hidden', !playing || !sheetClosed);
+    $('#joyWrap').classList.toggle('hidden', !playing || !state.showJoy || !sheetClosed);
+    if (isMob()) $('#quickBar').classList.toggle('hidden', !((state.tool==='dye'||state.tool==='frost') && sheetClosed));
+  }
+
+  c.addEventListener('touchstart', e => e.preventDefault(), {passive:false});
+  c.addEventListener('contextmenu', e => e.preventDefault());
+  c.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && state.tool !== 'play') { cursorEl.classList.add('visible'); updateCursorSize(); updateCursorStyle(); } });
+  c.addEventListener('pointerleave', () => { if (!dragMode) cursorEl.classList.remove('visible'); });
+
+  c.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+    c.setPointerCapture(e.pointerId);
+    closeMobileSheet();
+    if (!hintHidden) { hintHidden = true; hintEl.classList.add('fade'); }
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+
+    if (pointers.size === 2) {
+      if (strokeDirty) { pushUndo(); strokeDirty = false; }
+      dragMode = 'pinch';
+      const pts = [...pointers.values()];
+      pinch = { dist: Math.max(10, Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y)), dist0: cam.dist, mx: (pts[0].x+pts[1].x)/2, my: (pts[0].y+pts[1].y)/2 };
+      return;
+    }
+    if (pointers.size > 2) return;
+
+    lastX = e.clientX; lastY = e.clientY; movedPx = 0; strokeDirty = false;
+    if (state.tool === 'play' || (e.pointerType === 'mouse' && e.button === 2)) {
+      dragMode = 'orbit'; c.classList.add('grabbing');
+    } else {
+      dragMode = 'paint';
+      const r = c.getBoundingClientRect();
+      if (apply3DBrush(((e.clientX-r.left)/r.width)*2-1, 1-((e.clientY-r.top)/r.height)*2, 0, 0, true)) strokeDirty = true;
+    }
+  });
+
+  c.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch' && state.tool !== 'play') {
+      cursorEl.style.left = e.clientX + 'px'; cursorEl.style.top = e.clientY + 'px'; cursorEl.classList.add('visible');
+    }
+    if (pointers.has(e.pointerId)) { const p = pointers.get(e.pointerId); p.x = e.clientX; p.y = e.clientY; }
+    if (dragMode === 'pinch' && pointers.size >= 2) {
+      const pts = [...pointers.values()];
+      const d = Math.max(10, Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y));
+      const mx = (pts[0].x+pts[1].x)/2, my = (pts[0].y+pts[1].y)/2;
+      cam.dist = Math.max(1.35, Math.min(5.8, pinch.dist0 * (pinch.dist / d)));
+      cam.yaw -= (mx - pinch.mx) * 0.006;
+      cam.pitch = Math.max(0.06, Math.min(1.22, cam.pitch + (my - pinch.my) * 0.005));
+      pinch.mx = mx; pinch.my = my; return;
+    }
+    if (!dragMode) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY, stepPx = Math.hypot(dx, dy);
+    movedPx += stepPx;
+    if (dragMode === 'orbit') {
+      cam.yaw -= dx * 0.0075;
+      cam.pitch = Math.max(0.06, Math.min(1.22, cam.pitch + dy * 0.0065));
+    } else if (dragMode === 'paint' && stepPx > 1.5) {
+      // Interpolate fast swipes cleanly into smooth sub-steps!
+      const r = c.getBoundingClientRect(), steps = Math.min(5, Math.max(1, Math.ceil(stepPx / 18)));
+      for(let s=1; s<=steps; s++){
+        const fx = lastX + dx*(s/steps), fy = lastY + dy*(s/steps);
+        const nx = ((fx-r.left)/r.width)*2 - 1, ny = 1 - ((fy-r.top)/r.height)*2;
+        if (apply3DBrush(nx, ny, (dx/r.width)*2/steps, -(dy/r.height)*2/steps, false)) strokeDirty = true;
+      }
+    }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+
+  function endPtr(e){
+    pointers.delete(e.pointerId);
+    if (dragMode === 'pinch' && pointers.size < 2) { dragMode = null; pinch = null; return; }
+    if (dragMode === 'orbit' && movedPx < 8 && state.tool === 'play') tryTapFloor(e.clientX, e.clientY);
+    if (dragMode === 'paint' && strokeDirty) { pushUndo(); strokeDirty = false; }
+    dragMode = null; c.classList.remove('grabbing');
+  }
+  c.addEventListener('pointerup', endPtr);
+  c.addEventListener('pointercancel', endPtr);
+  c.addEventListener('lostpointercapture', endPtr);
+  c.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1.35, Math.min(5.8, cam.dist * Math.exp(e.deltaY * 0.0012))); }, {passive:false});
+
+  /* ---------- Virtual Thumbstick ---------- */
+  const joyWrap = $('#joyWrap'), joyKnob = $('#joyKnob');
+  function updateJoy(cx, cy){
+    const r = joyWrap.getBoundingClientRect(), ox = cx-(r.left+r.width/2), oy = cy-(r.top+r.height/2);
+    const maxR = r.width*0.34, len = Math.hypot(ox,oy), cl = Math.min(len, maxR), ang = Math.atan2(oy,ox);
+    const px = Math.cos(ang)*cl, py = Math.sin(ang)*cl;
+    joyKnob.style.transform = `translate(${px}px,${py}px)`;
+    joy.dx = px/maxR; joy.dy = py/maxR;
+  }
+  joyWrap.addEventListener('pointerdown', e => { e.stopPropagation(); joyWrap.setPointerCapture(e.pointerId); joy.active=true; joy.id=e.pointerId; updateJoy(e.clientX,e.clientY); });
+  joyWrap.addEventListener('pointermove', e => { if (joy.active && e.pointerId===joy.id) updateJoy(e.clientX,e.clientY); });
+  function endJoy(e){ if (joy.active && e.pointerId===joy.id) { joy.active=false; joy.dx=joy.dy=0; joyKnob.style.transform='translate(0,0)'; } }
+  joyWrap.addEventListener('pointerup', endJoy); joyWrap.addEventListener('pointercancel', endJoy);
+
+  /* ---------- UI Wiring ---------- */
+  const TOOL_META = {
+    play:{lbl:'360° Orbit & Play',tag:'Orbit / Treat'}, groom:{lbl:'3D Fur Groom',tag:'3D Comb'},
+    dye:{lbl:'3D Coat Dye',tag:'Full Coat'}, frost:{lbl:'3D Tip Frost',tag:'Outer Tips'},
+    blend:{lbl:'3D Oklab Blend',tag:'Smudge'}, erase:{lbl:'Restore Base/MV',tag:'Wash Out'}
+  };
+  function setTool(t){
+    state.tool = t;
+    document.querySelectorAll('.tbtn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+    $('#toolLbl').textContent = TOOL_META[t].lbl; $('#layerTag').textContent = TOOL_META[t].tag;
+    if (t === 'play') cursorEl.classList.remove('visible');
+    updateCursorStyle(); syncBars();
+  }
+  function setColor(hex, name){
+    state.color = hex.toLowerCase(); state.colorName = name || 'Custom Pigment'; curLin = hexToLin(state.color);
+    $('#colorInput').value = $('#qColorInput').value = state.color;
+    $('#colorName').textContent = state.colorName; $('#colorHex').textContent = state.color.toUpperCase();
+    $('#dockSw').style.background = state.color;
+    document.querySelectorAll('.sw,.qsw').forEach(s => s.classList.toggle('active', s.dataset.hex === state.color));
+    if (state.tool !== 'dye' && state.tool !== 'frost') setTool('dye');
+    updateCursorStyle();
+  }
+  function addSw(el, list, cls){
+    for (const [name, hex] of list) {
+      const b = document.createElement('button'); b.className=cls; b.style.background=hex; b.dataset.hex=hex.toLowerCase(); b.title=name;
+      b.onclick = () => setColor(hex, name); el.appendChild(b);
+    }
+  }
+  addSw($('#natSw'), NATURAL_SW, 'sw'); addSw($('#pasSw'), PASTEL_SW, 'sw');
+  addSw($('#qScroll'), [...NATURAL_SW.slice(0,1), ...NATURAL_SW.slice(2,7), ...PASTEL_SW.slice(0,6)], 'qsw');
+
+  const pGrid = $('#presetGrid');
+  for (const pr of PRESETS) {
+    const b = document.createElement('button');
+    b.className = 'pbtn' + (pr.id===0?' active':''); b.dataset.id = pr.id;
+    b.innerHTML = `<span class="pdot" style="background:${pr.bg}"></span><span>${pr.name}</span>`;
+    b.onclick = () => {
+      state.preset = pr.id;
+      document.querySelectorAll('.pbtn').forEach(x => x.classList.toggle('active', +x.dataset.id === pr.id));
+      reprojectAllMVAndPresets(true); pushUndo(); toast(pr.name);
+    };
+    pGrid.appendChild(b);
+  }
+  const mRow = $('#moodRow');
+  MOODS.forEach((m, i) => {
+    const b = document.createElement('button'); b.className='mbtn'+(i===0?' active':''); b.style.background=m.chip; b.title=m.name;
+    b.onclick = () => { state.mood=i; $('#moodName').textContent=m.name; mRow.querySelectorAll('.mbtn').forEach((x,j)=>x.classList.toggle('active',j===i)); };
+    mRow.appendChild(b);
+  });
+
+  document.querySelectorAll('.pkbtn').forEach(b => b.onclick = () => loadPack(+b.dataset.pack));
+  document.querySelectorAll('.actbtn').forEach(b => b.onclick = () => {
+    state.action = b.dataset.act; bunny.hasTreat = false; bunny.munchTimer = 0; bunny.celebrateTimer = 0;
+    document.querySelectorAll('.actbtn').forEach(x => x.classList.toggle('active', x === b));
+  });
+  document.querySelectorAll('.tbtn[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  document.querySelectorAll('.mtab').forEach(tab => tab.onclick = () => {
+    const k = tab.dataset.tab;
+    document.querySelectorAll('.mtab').forEach(x => x.classList.toggle('active', x === tab));
+    document.querySelectorAll('.sec').forEach(s => s.classList.toggle('m-active', s.dataset.sec === k));
+  });
+
+  let shY = null;
+  $('#sheetHead').addEventListener('pointerdown', e => { if (!e.target.closest('.mtab')) shY = e.clientY; });
+  $('#sheetHead').addEventListener('pointermove', e => { if (shY !== null && e.clientY - shY > 34) { shY = null; closeMobileSheet(); } });
+  $('#sheetHead').addEventListener('pointerup', () => { shY = null; });
+  $('#sheetGrab').onclick = closeMobileSheet;
+  function togglePanel(){
+    const col = panelEl.classList.toggle('collapsed');
+    $('#btnPanel').classList.toggle('active', !col); $('#btnSheetMob').classList.toggle('active', !col); syncBars();
+  }
+  $('#btnPanel').onclick = $('#btnSheetMob').onclick = togglePanel;
+
+  $('#colorInput').oninput = $('#qColorInput').oninput = e => setColor(e.target.value, 'Custom Pigment');
+  $('#sSize').oninput = e => {
+    state.size = +e.target.value; $('#vSize').textContent = Math.round(state.size*1000); updateCursorSize();
+    if (isMob()) { cursorEl.style.left='50%'; cursorEl.style.top='34%'; cursorEl.classList.add('visible'); clearTimeout(previewT); previewT=setTimeout(()=>cursorEl.classList.remove('visible'),650); }
+  };
+  $('#sFlow').oninput = e => { state.flow = +e.target.value; $('#vFlow').textContent = Math.round(state.flow*100)+'%'; };
+  $('#sFeather').oninput = e => { state.feather = +e.target.value; $('#vFeather').textContent = Math.round(state.feather*100)+'%'; };
+  $('#tComb').onchange = e => { state.combPaint = e.target.checked; };
+  $('#sMvBlend').oninput = e => { state.mvBlend = +e.target.value; $('#vMvBlend').textContent = Math.round(state.mvBlend*100)+'%'; reprojectAllMVAndPresets(false); };
+  $('#sMvCrop').oninput = e => { state.mvCrop = +e.target.value; $('#vMvCrop').textContent = Math.round(state.mvCrop*100)+'%'; reprojectAllMVAndPresets(false); };
+  $('#tBgMask').onchange = e => { state.bgMask = e.target.checked; reprojectAllMVAndPresets(false); };
+  $('#btnFlipSide').onclick = () => { state.flipSide = !state.flipSide; reprojectAllMVAndPresets(false); toast('Side photo flipped'); };
+  $('#sLop').oninput = e => { state.lop = +e.target.value; $('#vLop').textContent = Math.round(state.lop*100)+'%'; };
+  $('#sFluff').oninput = e => { state.fluff = +e.target.value; $('#vFluff').textContent = Math.round(state.fluff*100)+'%'; };
+  $('#sLight').oninput = e => { state.lightAngle = +e.target.value; $('#vLight').textContent = Math.round(state.lightAngle*57.3)+'°'; };
+  $('#tJoy').onchange = e => { state.showJoy = e.target.checked; syncBars(); };
+  $('#tWind').onchange = e => { state.wind = e.target.checked; };
+  $('#selSplats').onchange = e => { state.splatTarget = +e.target.value; buildFurSplats(state.splatTarget); hist.length=0; pushUndo(); toast((numSplats/1000).toFixed(0)+'k 4DGS splats'); };
+  $('#selDpr').onchange = e => { state.dprCap = +e.target.value; allocateViewport(); toast(state.dprCap+'× sharpness'); };
+  $('#btnResetGroom').onclick = () => { stGroom.fill(0); syncDynamicBuffers(); pushUndo(); toast('3D Groom reset'); };
+  $('#btnResetColor').onclick = () => { reprojectAllMVAndPresets(true); pushUndo(); toast('Coat restored'); };
+  $('#btnSpin').onclick = () => { state.autoSpin = !state.autoSpin; $('#btnSpin').classList.toggle('active', state.autoSpin); toast(state.autoSpin ? '360° Turntable ON' : 'Turntable OFF'); };
+  $('#btnResetView').onclick = () => { bunny.x=bunny.z=0; bunny.yaw=0.55; bunny.hasTreat=false; bunny.munchTimer=0; cam.yaw=0.62; cam.pitch=0.22; cam.dist=2.75; cam.tx=cam.tz=0; toast('Centered'); };
+  $('#btnZen').onclick = () => document.body.classList.toggle('zen');
+  const doUndo = () => { if (hIdx > 0) { applyUndo(hIdx - 1); toast('Undo'); } };
+  const doRedo = () => { if (hIdx < hist.length - 1) { applyUndo(hIdx + 1); toast('Redo'); } };
+  $('#btnUndo').onclick = $('#btnUndoM').onclick = doUndo;
+  $('#btnRedo').onclick = $('#btnRedoM').onclick = doRedo;
+  $('#btnSnap').onclick = () => {
+    renderFrame(simTime);
+    c.toBlob(b => { if (!b) return; const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='bunny-4dgs.png'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast('PNG saved'); }, 'image/png');
+  };
+
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
+    const k = e.key.toLowerCase();
+    if (k==='1') setTool('play'); else if (k==='2') setTool('groom'); else if (k==='3') setTool('dye');
+    else if (k==='4') setTool('frost'); else if (k==='5') setTool('blend'); else if (k==='6') setTool('erase');
+    else if (k==='t') $('#btnSpin').click(); else if (k==='h') document.body.classList.toggle('zen');
+    else if (k==='r') $('#btnResetView').click();
+    else if (k==='[' || k===']') { state.size = Math.min(0.24, Math.max(0.03, state.size + (k===']'?0.014:-0.014))); $('#sSize').value=state.size; $('#vSize').textContent=Math.round(state.size*1000); updateCursorSize(); }
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  /* ---------- Startup Sequence ---------- */
+  if (isMob()) { panelEl.classList.add('collapsed'); $('#btnPanel').classList.remove('active'); }
+  setColor(state.color, state.colorName);
+  setTool('play');
+  allocateViewport();
+  buildFurSplats(state.splatTarget);
+  pushUndo();
+  loadPack(0); // Loads real Wikimedia 2D Cottontail Front/Side/Back photos immediately!
+
+  let resT;
+  window.addEventListener('resize', () => { clearTimeout(resT); resT = setTimeout(() => { try { allocateViewport(); syncBars(); } catch(e){ fail(e); } }, 80); });
+
+  let simTime = 0, last = performance.now(), frames = 0, fpsAt = last;
+  function tick(now){
+    try {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now; simTime += dt;
+      update4D(dt, simTime);
+      renderFrame(simTime);
+      frames++;
+      if (now - fpsAt > 700) {
+        const fps = frames * 1000 / (now - fpsAt);
+        statusBadge.textContent = fps.toFixed(0) + ' fps' + (isMob() ? '' : ` · ${(numSplats/1000).toFixed(0)}k GS`);
+        frames = 0; fpsAt = now;
+      }
+      requestAnimationFrame(tick);
+    } catch (e) { fail(e); }
+  }
+  requestAnimationFrame(tick);
+} catch (e) { fail(e); }
+})();
+</script>
+</body>
+</html>
